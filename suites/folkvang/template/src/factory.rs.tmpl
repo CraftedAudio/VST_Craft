@@ -1,0 +1,27 @@
+//! Factory presets for {{name}}. Parameters that aren't listed load at their defaults.
+
+use craft_gui::presets::{FactoryPreset, Val::*};
+use craft_gui::suite::PluginId;
+
+pub const PLUGIN: PluginId = PluginId::new(&{{kit}}::SUITE, "{{name}}");
+
+/// Monitoring states that presets never store or change.
+pub const NOT_IN_PRESETS: &[&str] = &["bypass"];
+
+pub static FACTORY: &[FactoryPreset] = &[FactoryPreset {
+    folder: "",
+    name: "Unity",
+    description: "Everything at unity gain",
+    values: &[("input", F(0.0)), ("output", F(0.0))],
+}];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn factory_presets_are_valid() {
+        let params = crate::params::{{type}}Params::default();
+        craft_gui::presets::validate_factory(&params, FACTORY).unwrap();
+    }
+}

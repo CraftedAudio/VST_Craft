@@ -1,0 +1,15 @@
+[package]
+name = "craft_tune"
+description = "Vocal tuning shared by every suite: pitch analysis, note targets, pitch correction and the real-time tuner"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+# Kept free of nice-plug so the engine builds and tests fast in isolation, and so real-time
+# tuners and graphical editors can share it.
+[dependencies]
+craft_dsp = { workspace = true }
+serde = { workspace = true }
+realfft = { workspace = true }

@@ -1,0 +1,6 @@
+# Read by `cargo xtask new nucleon "<Plugin Name>"` and `cargo xtask bundle-suite nucleon`.
+name = "Nucleon Audio"
+kit = "nucleon_kit"
+clap_prefix = "com.nucleonaudio"
+# Start of every VST3 class ID (16 bytes in total; the rest is generated from the plugin name)
+vst3_prefix = "Nucleon"

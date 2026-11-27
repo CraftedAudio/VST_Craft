@@ -1,0 +1,31 @@
+[package]
+name = "b_fader"
+description = "B-Fader by Breakers Audio: automatic vocal gain rider with a music side chain"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+# Standalone app for quick testing without a DAW:
+#   cargo run -p b_fader --features standalone --release -- --backend dummy
+[[bin]]
+name = "b_fader_standalone"
+path = "src/main.rs"
+required-features = ["standalone"]
+
+[features]
+standalone = ["nice-plug/standalone"]
+
+[dependencies]
+nice-plug = { workspace = true }
+nice-plug-egui = { workspace = true }
+egui = { workspace = true }
+craft_dsp = { workspace = true }
+craft_gui = { workspace = true }
+breakers_kit = { workspace = true }
+breakers_dsp = { workspace = true }
+atomic_float = { workspace = true }

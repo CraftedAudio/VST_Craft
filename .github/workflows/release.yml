@@ -1,0 +1,180 @@
+# Release build, started by hand from the Actions tab (Release > Run workflow).
+#
+# Builds every plugin for Windows and macOS (universal: Intel + Apple Silicon) and the PDF user
+# guides, then packs one zip per suite and platform, sorted like a local build:
+#
+#   Breakers-Audio-Windows-v0.2.0.zip
+#     Breakers Audio/Vintage Series/V-Tape 37.vst3, V-Tape 37.clap, ...
+#     Breakers Audio/User Guides/V-Tape 37 User Guide.pdf, ...
+#   Breakers-Audio-macOS-v0.2.0.zip
+#     (the same, with the macOS bundles)
+#
+# With "Create a draft release" on, the zips are attached to a draft release for the version;
+# check it on the Releases page and publish it there. With it off, the zips are only attached to
+# the workflow run (a test build).
+#
+# The macOS bundles are ad-hoc signed only (no Apple Developer ID, not notarized): users clear
+# the download quarantine once with `xattr -dr com.apple.quarantine <bundle>`.
+
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version tag, e.g. v0.2.0
+        required: true
+        type: string
+      suite:
+        description: Suites to build
+        type: choice
+        default: all
+        options: [all, aldebaran, audiocrew, breakers, fantastic, folkvang, nucleon]
+      draft_release:
+        description: Create a draft release (off = test build, zips on the run page only)
+        type: boolean
+        default: true
+      run_tests:
+        description: Run the unit tests first (Windows and macOS)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Version format
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Version must look like v1.2.3 (or v1.2.3-beta.1), got '$VERSION'"
+            exit 1
+          fi
+
+  guides:
+    needs: check
+    # The guides use Windows fonts (Segoe UI, Consolas, Bahnschrift)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Build the user guides
+        shell: bash
+        run: |
+          pip install reportlab==5.0.1 pillow==12.3.0
+          python tools/manuals/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guides
+          path: Manuals/**/*.pdf
+          if-no-files-found: error
+
+  windows:
+    needs: check
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests
+        if: ${{ inputs.run_tests }}
+        shell: bash
+        run: cargo test --workspace --release
+      - name: Bundle
+        shell: bash
+        run: cargo xtask bundle-suite ${{ inputs.suite }} --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: target/bundled/
+          if-no-files-found: error
+
+  macos:
+    needs: check
+    runs-on: macos-14
+    timeout-minutes: 180
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "10.15"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust targets (both macOS architectures)
+        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests
+        if: ${{ inputs.run_tests }}
+        run: cargo test --workspace --release
+      - name: Bundle
+        run: cargo xtask bundle-suite ${{ inputs.suite }} --universal --release
+      - name: Sign (ad-hoc) and pack
+        # tar keeps the file modes that the bundles and their signatures need
+        run: |
+          set -euo pipefail
+          cd target/bundled
+          find . \( -name '*.vst3' -o -name '*.clap' \) -type d -prune -print0 |
+            while IFS= read -r -d '' bundle; do
+              codesign --force --deep --sign - "$bundle"
+            done
+          tar -cf ../macos.tar .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: target/macos.tar
+          if-no-files-found: error
+
+  package:
+    needs: [guides, windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: in
+      - name: Zip each suite per platform
+        run: |
+          set -euo pipefail
+          mkdir -p mac dist
+          tar -xf in/macos/macos.tar -C mac
+          for platform in Windows macOS; do
+            root=$([ "$platform" = Windows ] && echo in/windows || echo mac)
+            for dir in "$root"/*/; do
+              suite=$(basename "$dir")
+              # Guides are in Manuals/<suite>, or Manuals/Breakers for "Breakers Audio"
+              guides="in/guides/$suite"
+              [ -d "$guides" ] || guides="in/guides/${suite% Audio}"
+              if [ -d "$guides" ]; then
+                mkdir -p "$dir/User Guides"
+                cp "$guides"/*.pdf "$dir/User Guides/"
+              fi
+              zip_name="$(echo "$suite" | tr ' ' '-')-$platform-$VERSION.zip"
+              (cd "$root" && zip -r -y -X -q "$GITHUB_WORKSPACE/dist/$zip_name" "$suite")
+            done
+          done
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ inputs.version }}
+          path: dist/*.zip
+          if-no-files-found: error
+      - name: Draft release
+        if: ${{ inputs.draft_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$VERSION" dist/*.zip \
+            --draft \
+            --target "$GITHUB_SHA" \
+            --title "$VERSION" \
+            --generate-notes

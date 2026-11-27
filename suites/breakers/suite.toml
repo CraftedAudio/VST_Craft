@@ -1,0 +1,6 @@
+# Read by `cargo xtask new breakers "<Plugin Name>"` and `cargo xtask bundle-suite breakers`.
+name = "Breakers Audio"
+kit = "breakers_kit"
+clap_prefix = "com.breakersaudio"
+# Start of every VST3 class ID (16 bytes in total; the rest is generated from the plugin name)
+vst3_prefix = "Breakers"

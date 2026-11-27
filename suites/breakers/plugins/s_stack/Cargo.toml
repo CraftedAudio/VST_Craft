@@ -1,0 +1,36 @@
+[package]
+name = "s_stack"
+description = "S-Stack by Breakers Audio: vocal alignment (time and pitch) of doubles, harmonies and backing vocals"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+# Standalone app for quick testing without a DAW:
+#   cargo run -p s_stack --features standalone --release -- --backend dummy
+[[bin]]
+name = "s_stack_standalone"
+path = "src/main.rs"
+required-features = ["standalone"]
+
+[features]
+standalone = ["nice-plug/standalone"]
+
+[dependencies]
+nice-plug = { workspace = true }
+nice-plug-egui = { workspace = true }
+egui = { workspace = true }
+craft_dsp = { workspace = true }
+craft_gui = { workspace = true }
+breakers_kit = { workspace = true }
+breakers_dsp = { workspace = true }
+atomic_float = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+hound = { workspace = true }
+rfd = { workspace = true }
+rtrb = { workspace = true }

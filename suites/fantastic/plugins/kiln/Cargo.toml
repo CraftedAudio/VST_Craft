@@ -1,0 +1,34 @@
+[package]
+name = "kiln"
+description = "Multiband distortion and saturation with tube, tape, amp, transformer and FX styles"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+# Standalone app for quick testing without a DAW:
+#   cargo run -p kiln --features standalone --release -- --backend dummy
+[[bin]]
+name = "kiln_standalone"
+path = "src/main.rs"
+required-features = ["standalone"]
+
+[features]
+standalone = ["nice-plug/standalone"]
+
+[dependencies]
+nice-plug = { workspace = true }
+nice-plug-egui = { workspace = true }
+egui = { workspace = true }
+craft_dsp = { workspace = true }
+craft_gui = { workspace = true }
+fantastic_kit = { workspace = true }
+craft_mod = { workspace = true }
+atomic_float = { workspace = true }
+rtrb = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

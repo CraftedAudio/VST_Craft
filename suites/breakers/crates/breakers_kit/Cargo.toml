@@ -1,0 +1,15 @@
+[package]
+name = "breakers_kit"
+description = "Breakers Audio suite identity and the hardware-style UI kit its plugins share"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+nice-plug = { workspace = true }
+egui = { workspace = true }
+craft_gui = { workspace = true }
+png = { workspace = true }
+atomic_float = { workspace = true }

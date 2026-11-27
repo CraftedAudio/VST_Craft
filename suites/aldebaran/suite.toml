@@ -1,0 +1,6 @@
+# Read by `cargo xtask new aldebaran "<Plugin Name>"` and `cargo xtask bundle-suite aldebaran`.
+name = "Aldebaran Audio"
+kit = "aldebaran_kit"
+clap_prefix = "com.aldebaranaudio"
+# Start of every VST3 class ID (16 bytes in total; the rest is generated from the plugin name)
+vst3_prefix = "Aldebrn"

@@ -1,0 +1,6 @@
+# Read by `cargo xtask new audiocrew "<Plugin Name>"` and `cargo xtask bundle-suite audiocrew`.
+name = "Audio Crew"
+kit = "audiocrew_kit"
+clap_prefix = "com.audiocrew"
+# Start of every VST3 class ID (16 bytes in total; the rest is generated from the plugin name)
+vst3_prefix = "AudioCrw"

@@ -1,0 +1,58 @@
+[package]
+name = "g_drumtrigger"
+description = "G-DrumTrigger by Breakers Audio: drum replacement and reinforcement with bleed suppression across tracks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+# Standalone app for quick testing without a DAW:
+#   cargo run -p g_drumtrigger --features standalone --release -- --backend dummy
+[[bin]]
+name = "g_drumtrigger_standalone"
+path = "src/main.rs"
+required-features = ["standalone"]
+
+[features]
+standalone = ["nice-plug/standalone"]
+
+[dependencies]
+nice-plug = { workspace = true }
+nice-plug-egui = { workspace = true }
+egui = { workspace = true }
+craft_dsp = { workspace = true }
+craft_gui = { workspace = true }
+breakers_kit = { workspace = true }
+breakers_dsp = { workspace = true }
+atomic_float = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+hound = { workspace = true }
+rfd = { workspace = true }
+rtrb = { workspace = true }
+
+# The Get Kits installer: downloads free kits from their publishers and converts them
+ureq = "2.12"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+bzip2 = "0.6"
+tar = "0.4"
+claxon = "0.4"
+roxmltree = "0.20"
+
+# Dragging captured MIDI out of the window onto a host track
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_System_SystemServices",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_Storage_FileSystem",
+] }

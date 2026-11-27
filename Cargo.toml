@@ -1,0 +1,74 @@
+[workspace]
+resolver = "2"
+members = [
+    # Shared by every suite
+    "crates/*",
+    # One folder per suite: its kit crate(s) and its plugins
+    "suites/*/crates/*",
+    "suites/*/plugins/*",
+    "xtask",
+]
+
+# Shared metadata that every crate can inherit with `version.workspace = true`, etc.
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/CraftedAudio/VST_Craft"
+
+# Pin shared dependency versions in one place. Member crates opt in with
+# `nice-plug = { workspace = true }`.
+[workspace.dependencies]
+nice-plug = { version = "0.4", features = ["assert_process_allocs"] }
+nice-plug-xtask = "0.1"
+nice-plug-egui = "0.6"
+# Must match the egui version nice-plug-egui is built on. Fonts are opt-in since egui 0.37.
+egui = { version = "0.37", features = ["default_fonts"] }
+atomic_float = "1.1"
+num-complex = "0.4"
+realfft = "3.5"
+rtrb = "0.4"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+dirs = "7.0"
+hound = "3.5"
+rfd = "0.17"
+png = "0.17"
+
+# Shared crates (every suite)
+craft_dsp = { path = "crates/craft_dsp" }
+craft_gui = { path = "crates/craft_gui" }
+craft_tune = { path = "crates/craft_tune" }
+craft_mod = { path = "crates/craft_mod" }
+# Suite kits: identity, and anything shared within one suite
+fantastic_kit = { path = "suites/fantastic/crates/fantastic_kit" }
+breakers_kit = { path = "suites/breakers/crates/breakers_kit" }
+breakers_dsp = { path = "suites/breakers/crates/breakers_dsp" }
+breakers_pitch = { path = "suites/breakers/crates/breakers_pitch" }
+nucleon_kit = { path = "suites/nucleon/crates/nucleon_kit" }
+nucleon_dsp = { path = "suites/nucleon/crates/nucleon_dsp" }
+aldebaran_kit = { path = "suites/aldebaran/crates/aldebaran_kit" }
+aldebaran_dsp = { path = "suites/aldebaran/crates/aldebaran_dsp" }
+folkvang_kit = { path = "suites/folkvang/crates/folkvang_kit" }
+folkvang_dsp = { path = "suites/folkvang/crates/folkvang_dsp" }
+audiocrew_kit = { path = "suites/audiocrew/crates/audiocrew_kit" }
+audiocrew_dsp = { path = "suites/audiocrew/crates/audiocrew_dsp" }
+
+# Fixes a Windows timer leak that froze host UIs after a few minutes. See vendor/baseview/PATCHED.md.
+# nice-plug-egui: windows can reopen at their opening size. See vendor/nice-plug-egui/PATCHED.md.
+# egui-baseview: files dropped from the system reach egui. See vendor/egui-baseview/PATCHED.md.
+[patch.crates-io]
+baseview = { path = "vendor/baseview" }
+nice-plug-egui = { path = "vendor/nice-plug-egui" }
+egui-baseview = { path = "vendor/egui-baseview" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+# `cargo build --profile profiling` for release performance with debug symbols
+[profile.profiling]
+inherits = "release"
+debug = true
+strip = "none"

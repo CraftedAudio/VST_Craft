@@ -1,0 +1,30 @@
+[package]
+name = "b_pitch_rt"
+description = "B-Pitch RT by Breakers Audio: real-time pitch correction for vocals and solo instruments"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+# Standalone app for quick testing without a DAW:
+#   cargo run -p b_pitch_rt --features standalone --release -- --backend dummy
+[[bin]]
+name = "b_pitch_rt_standalone"
+path = "src/main.rs"
+required-features = ["standalone"]
+
+[features]
+standalone = ["nice-plug/standalone"]
+
+[dependencies]
+nice-plug = { workspace = true }
+nice-plug-egui = { workspace = true }
+egui = { workspace = true }
+craft_gui = { workspace = true }
+craft_tune = { workspace = true }
+breakers_kit = { workspace = true }
+breakers_pitch = { workspace = true }

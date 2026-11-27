@@ -1,0 +1,34 @@
+[package]
+name = "b_pitch"
+description = "B-Pitch by Breakers Audio: graphical pitch correction for vocals and monophonic sources"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+# Standalone app for quick testing without a DAW:
+#   cargo run -p b_pitch --features standalone --release -- --backend dummy
+[[bin]]
+name = "b_pitch_standalone"
+path = "src/main.rs"
+required-features = ["standalone"]
+
+[features]
+standalone = ["nice-plug/standalone"]
+
+[dependencies]
+nice-plug = { workspace = true }
+nice-plug-egui = { workspace = true }
+egui = { workspace = true }
+craft_gui = { workspace = true }
+craft_tune = { workspace = true }
+breakers_kit = { workspace = true }
+breakers_pitch = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+rtrb = { workspace = true }
+rfd = { workspace = true }

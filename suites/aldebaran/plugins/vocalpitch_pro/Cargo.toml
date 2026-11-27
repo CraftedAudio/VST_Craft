@@ -1,0 +1,39 @@
+[package]
+name = "vocalpitch_pro"
+description = "VocalPitch Pro by Aldebaran Audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+# Standalone app for quick testing without a DAW:
+#   cargo run -p vocalpitch_pro --features standalone --release -- --backend dummy
+[[bin]]
+name = "vocalpitch_pro_standalone"
+path = "src/main.rs"
+required-features = ["standalone"]
+
+[features]
+standalone = ["nice-plug/standalone"]
+
+[dependencies]
+nice-plug = { workspace = true }
+nice-plug-egui = { workspace = true }
+egui = { workspace = true }
+craft_dsp = { workspace = true }
+craft_gui = { workspace = true }
+aldebaran_kit = { workspace = true }
+aldebaran_dsp = { workspace = true }
+atomic_float = { workspace = true }
+rtrb = { workspace = true }
+serde = { workspace = true }
+hound = { workspace = true }
+rfd = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+realfft = { workspace = true }

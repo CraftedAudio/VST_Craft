@@ -1,0 +1,16 @@
+[package]
+name = "craft_mod"
+description = "Drag-and-drop modulation shared by every plugin suite: XLFO step sequencers, envelope generators and followers, MIDI sources and XY controllers, with a real-time engine and its egui editor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+nice-plug = { workspace = true }
+egui = { workspace = true }
+craft_gui = { workspace = true }
+atomic_float = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

@@ -1,0 +1,127 @@
+MANUAL = {
+    "name": "Latch",
+    "suite": "fantastic",
+    "subtitle": "Gate and Expander",
+    "cover": "latch_expert.png",
+    "tagline": "Clean up spill and noise, tighten drums, duck one track under another: six gating styles with the precision to do it invisibly.",
+    "toolbar_crop": (0, 0, 0.6, 0.06),
+    "welcome": [
+        "Thank you for choosing Latch. A gate lets the sound through when it's loud enough and closes when it isn't: perfect for removing bleed between drum mics, cleaning up noise between phrases, or shaping a sound's decay. An expander does the same more gently.",
+        "This guide explains the six styles, the timing controls and the Expert mode with its side chain filters and routing.",
+    ],
+    "intro": [
+        "Latch is a gate and downward expander with a clear display of exactly what happens. Signal above the **Threshold** passes; signal below it is reduced by the **Ratio**, down to the **Range**. A low ratio gives soft expansion that gently lowers quiet sounds; a high ratio gives a hard gate that closes completely.",
+        "Six **styles** tune Latch for different jobs, from the punchy Classic style for drums to the gentle Vocal style, a Guitar style that follows a note's decay, an Upward style that brings up loud sounds, and Ducking, which lowers the signal while the side chain is loud. Every style has hysteresis, so the gate closes a little below where it opens and never flutters on a decaying note. **Expert** mode adds side chain filters, external triggering and wet/dry mixing, and MIDI notes can open the gate too.",
+    ],
+    "unique": [
+        ("Six styles", "Classic, Clean, Vocal, Guitar, Upward and Ducking, each tuned for its job."),
+        ("No flutter", "Built-in hysteresis: the gate closes a little below where it opens."),
+        ("See it work", "Output over input on a 60 dB display, with the threshold and a live transfer curve."),
+        ("Look-ahead", "Up to 10 ms, so the gate is open before a drum hit arrives."),
+        ("Expert side chain", "48 dB/oct filters, external triggering, audition, level and mix per detector, wet and dry levels."),
+        ("MIDI gating", "Held MIDI notes open the gate: rhythmic gating from a clip or a keyboard."),
+    ],
+    "quickstart": [
+        "Insert Latch on a track with unwanted noise or spill (a tom, a snare, a noisy guitar).",
+        "Choose a **STYLE** (Classic for drums, Vocal for voices, Guitar before distortion).",
+        "Raise **THRESHOLD** until the gate closes between the hits or phrases you want to keep (the dashed line in the display).",
+        "Set **RANGE**: full range closes the gate completely; less lets some background through for a natural result.",
+        "Adjust **ATTACK**, **RELEASE** and **HOLD** so the start of each hit is clean and the tail fades naturally.",
+        "Turn on **LOOKAHEAD** if the very start of the sound gets cut.",
+    ],
+    "overview": {
+        "image": "latch_hero.png",
+        "callouts": [
+            (1, 0.03, 0.08, "Threshold", "Where the gate opens (with the level ring)."),
+            (2, 0.03, 0.29, "Ratio", "1:1 expansion up to 100:1 gating."),
+            (3, 0.03, 0.46, "Range", "How far the signal is reduced."),
+            (4, 0.16, 0.10, "Display", "Output over input, with the threshold line."),
+            (5, 0.50, 0.13, "Transfer curve", "Input to output, with the live level."),
+            (6, 0.75, 0.11, "Meter", "Input/output with a peak readout."),
+            (7, 0.785, 0.08, "Style", "Six styles, with a description."),
+            (8, 0.785, 0.22, "Attack / Release / Hold", "The gate's timing."),
+            (9, 0.785, 0.38, "Knee / Lookahead", "Softness of the threshold and look-ahead (with On)."),
+            (10, 0.15, 0.90, "Expert", "Side chain and routing controls."),
+            (11, 0.71, 0.90, "Display", "Show or hide the display."),
+            (12, 0.02, 0.93, "MIDI", "MIDI notes open the gate."),
+            (13, 0.205, 0.93, "Oversampling / Channel Mode", "Off to 4x; Left/Right or Mid/Side."),
+            (14, 0.81, 0.93, "In / Out / Bypass", "Levels, pan and bypass."),
+        ],
+    },
+    "sections": [
+        {
+            "title": "Threshold, Ratio and Range",
+            "blocks": [
+                ("controls", [
+                    ("Threshold", "dB", "The level at which the gate opens. The ring around the knob shows the side chain level as it happens."),
+                    ("Ratio", "1:1 to 100:1", "How strongly signal below the threshold is reduced: low ratios give gentle expansion, high ratios a hard gate."),
+                    ("Range", "dB", "The maximum reduction. Full range is silence when closed; less leaves some of the background for a more natural sound."),
+                    ("Knee", "dB", "How gradually the gate opens around the threshold."),
+                ]),
+                ("p", ["The display shows the output level over the input level on a 60 dB scale, with the threshold as a dashed line. The transfer curve shows how input becomes output, with markers for the threshold and a dot for the current detector level. Hide the display with the Display button."]),
+            ],
+        },
+        {
+            "title": "Styles and Timing",
+            "blocks": [
+                ("img", {"image": "latch_hero.png", "crop": (0.775, 0.06, 0.99, 0.53), "width": 0.32, "max_height": 2.4}),
+                ("kv", [
+                    ("Classic", "Peak detection with a release that slows after long open phases: aggressive or subtle, and great on drums."),
+                    ("Clean", "As clean as possible, with minimal flutter and distortion."),
+                    ("Vocal", "Gentle opening and release for voices."),
+                    ("Guitar", "Follows the decay of each note: ideal for gating before distortion."),
+                    ("Upward", "Amplifies the signal above its threshold instead of reducing what's below, with smaller ranges."),
+                    ("Ducking", "Inverted: lowers the signal while the side chain is loud. Route another track to the side chain (Expert mode)."),
+                ]),
+                ("controls", [
+                    ("Attack", "ms", "How quickly the gate opens."),
+                    ("Release", "ms", "How quickly it closes."),
+                    ("Hold", "Up to 250 ms", "Keeps the gate open for a moment after the signal drops, so short gaps don't chatter."),
+                    ("Lookahead", "Up to 10 ms (On/Off)", "Lets the gate open before the sound arrives. Off (and without oversampling), Latch has zero latency."),
+                ]),
+            ],
+        },
+        {
+            "title": "Expert Mode",
+            "lead": "Press Expert to open the side chain and routing controls. When Expert is off, none of these settings apply.",
+            "blocks": [
+                ("img", {"image": "latch_expert.png", "crop": (0.0, 0.74, 1.0, 0.945), "max_height": 1.4}),
+                ("controls", [
+                    ("In / Ext", "Side chain", "Trigger from the track itself or from the side chain input."),
+                    ("Audition", "On / off", "Listen to the filtered side chain."),
+                    ("Side chain filters", "48 dB/oct", "High-pass and low-pass filters on the trigger: drag the triangles, drag the area between them, or Alt-drag to move both. At their ends they're off."),
+                    ("Left / Right levels", "Knobs with mix rings", "Side chain level per detector. The ring chooses each detector's source: centered is fully linked, hard left or right unlinked, anything in between partly linked. In Mid/Side mode, the two detectors are mid and side."),
+                    ("Wet / Dry", "Knobs", "Levels of the gated and the original signal, with pan: mix in some of the original for parallel gating."),
+                ]),
+                ("tip", "On a snare, set the side chain high-pass around 150 Hz and the low-pass around 6 kHz: the kick and hi-hat bleed no longer open the gate."),
+            ],
+        },
+        {
+            "title": "MIDI, Oversampling and Channels",
+            "blocks": [
+                ("controls", [
+                    ("MIDI", "On / off", "A held MIDI note opens the gate as if a 0 dB signal entered the side chain. Use it for rhythmic gating patterns from a MIDI clip."),
+                    ("Oversampling", "Off, 2x, 4x", "Cleaner fast gating."),
+                    ("Channel Mode", "Left/Right, Mid/Side", "Which pair of channels the two detectors work on."),
+                    ("In / Out", "Panel", "Input and output level and pan."),
+                    ("Bypass", "Button", "Latency-compensated soft bypass."),
+                ]),
+            ],
+        },
+    ],
+    "tips": [
+        ("Toms", "Classic style, fast attack, Hold 50-100 ms, Release 150-300 ms, side chain filters to ignore cymbals."),
+        ("Noisy guitar amp", "Guitar style before the distortion plugin: the noise disappears between phrases, and the notes decay naturally."),
+        ("Gentle cleanup", "Ratio 2:1 with a modest Range lowers background noise without obvious gating."),
+        ("Ducking", "Ducking style with the side chain from a voice-over: the music dips while the voice speaks."),
+    ],
+    "specs": [
+        ("Plugin formats", "VST3 and CLAP (64-bit Windows)."),
+        ("Channels", "Mono and stereo, side chain input, MIDI input."),
+        ("Styles", "Classic, Clean, Vocal, Guitar, Upward, Ducking."),
+        ("Ratio", "1:1 to 100:1."),
+        ("Hold / Look-ahead", "Up to 250 ms / up to 10 ms."),
+        ("Side chain filters", "48 dB/oct high-pass and low-pass."),
+        ("Latency", "Zero with look-ahead off and no oversampling; otherwise reported to the host."),
+    ],
+}

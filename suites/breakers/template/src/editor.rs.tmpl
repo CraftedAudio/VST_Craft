@@ -1,0 +1,161 @@
+//! The {{name}} front panel.
+//!
+//! The panel is drawn in design units (see `DESIGN`) and scales with the window. A thin toolbar
+//! above it holds the software extras: presets, undo/redo and A/B.
+
+use crate::params::{{type}}Params;
+use crate::Shared;
+use {{kit}}::controls::{led, vu_position, DialScale, Needle};
+use {{kit}}::{Faceplate, Finish, HwKnob, KnobLook, LampButton, Panel, VuMeter};
+use craft_gui::history::History as UndoHistory;
+use craft_gui::presets::PresetBrowser;
+use craft_gui::theme;
+use egui::{pos2, vec2, Align, Color32, Layout, Rect, Ui, UiBuilder};
+use nice_plug::context::gui::GuiContext;
+use nice_plug::prelude::*;
+use nice_plug_egui::resizable_window::ResizableWindow;
+use nice_plug_egui::{create_egui_editor, EguiEditor, EguiEditorState, EguiNiceSettings, NiceEguiApp};
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// The panel's design size (its proportions are kept when the window is resized).
+const DESIGN: egui::Vec2 = vec2(720.0, 260.0);
+const TOOLBAR: f32 = 30.0;
+/// Level shown as 0 VU.
+const VU_REFERENCE_DBFS: f32 = -18.0;
+
+const FACEPLATE: Faceplate = Faceplate {
+    base: Color32::from_rgb(52, 56, 60),
+    ink: Color32::from_rgb(225, 222, 210),
+    accent: Color32::from_rgb(230, 160, 60),
+    finish: Finish::Brushed,
+    corner: 6.0,
+};
+
+pub fn default_state() -> Arc<EguiEditorState> {
+    craft_gui::window::editor_state(DESIGN, TOOLBAR)
+}
+
+pub fn create(params: Arc<{{type}}Params>, shared: Arc<Shared>, state: Arc<EguiEditorState>) -> Option<EguiEditor<{{type}}Editor>> {
+    let mut hint = ResizeHint::default();
+    hint.can_resize = true;
+    hint.can_resize_horizontally = true;
+    hint.can_resize_vertically = true;
+    let repaint = shared.repaint.clone();
+    let undo = UndoHistory::new(params.as_ref());
+    create_egui_editor(
+        state,
+        repaint,
+        EguiNiceSettings::new().with_tile("{{name}}").with_resize_hint(hint),
+        {{type}}Editor {
+            params,
+            shared,
+            gui: None,
+            undo,
+            presets: PresetBrowser::new(crate::factory::PLUGIN, env!("CARGO_PKG_VERSION"), crate::factory::FACTORY, crate::factory::NOT_IN_PRESETS),
+            vu: Needle::vu(),
+            last_frame: Instant::now(),
+        },
+    )
+}
+
+pub struct {{type}}Editor {
+    params: Arc<{{type}}Params>,
+    shared: Arc<Shared>,
+    gui: Option<GuiContext>,
+    undo: UndoHistory,
+    presets: PresetBrowser,
+    vu: Needle,
+    last_frame: Instant,
+}
+
+impl NiceEguiApp for {{type}}Editor {
+    fn build(
+        &mut self,
+        egui_ctx: egui::Context,
+        nice_gui_ctx: GuiContext,
+        _frame: &mut nice_plug_egui::Frame,
+    ) -> Result<(), nice_plug_egui::baseview::HandlerError> {
+        theme::apply(&egui_ctx);
+        self.gui = Some(nice_gui_ctx);
+        Ok(())
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut nice_plug_egui::Frame) {
+        let Some(gui) = self.gui.clone() else { return };
+        let now = Instant::now();
+        let dt = now.duration_since(self.last_frame).as_secs_f32().min(0.1);
+        self.last_frame = now;
+        let rms = self.shared.output_rms.load(Ordering::Relaxed);
+        let vu_db = 20.0 * (rms + 1e-9).log10() - VU_REFERENCE_DBFS;
+        self.vu.update(vu_position(vu_db), dt);
+
+        let params = self.params.clone();
+        ResizableWindow::new("{{crate}}").min_size(DESIGN * 0.6 + vec2(0.0, TOOLBAR)).show(ui, |ui| {
+            let setter = gui.param_setter();
+            let full = ui.max_rect();
+            let toolbar = Rect::from_min_max(full.min, pos2(full.max.x, full.min.y + TOOLBAR));
+            let area = Rect::from_min_max(pos2(full.min.x, toolbar.max.y), full.max);
+            self.toolbar(ui, toolbar, &gui, &params);
+
+            let panel = Panel::fit(area, DESIGN);
+            let painter = ui.painter_at(area);
+            painter.rect_filled(area, 0.0, Color32::from_gray(12));
+            FACEPLATE.paint(&painter, &panel);
+            panel.screws(&painter, 14.0, 5.0);
+            panel.label(&painter, 360.0, 26.0, "{{name}}", 20.0, FACEPLATE.ink);
+            panel.label(&painter, 360.0, 236.0, "BREAKERS AUDIO", 10.0, FACEPLATE.accent);
+
+            let scale = DialScale::ticks(11, FACEPLATE.ink).labels(&["-24", "-12", "0", "+12", "+24"]);
+            panel.label(&painter, 110.0, 62.0, "INPUT", 12.0, FACEPLATE.ink);
+            HwKnob::new(&params.input, &setter).look(KnobLook::skirted()).scale(scale.clone()).show(ui, panel.square(110.0, 140.0, 130.0));
+            panel.label(&painter, 610.0, 62.0, "OUTPUT", 12.0, FACEPLATE.ink);
+            HwKnob::new(&params.output, &setter).look(KnobLook::skirted()).scale(scale).show(ui, panel.square(610.0, 140.0, 130.0));
+
+            VuMeter::default().paint(&painter, panel.rect(250.0, 55.0, 220.0, 135.0), self.vu.position());
+
+            LampButton::new(&params.bypass, &setter).lamp(Color32::from_rgb(255, 80, 50)).text("BYPASS").show(ui, panel.rect(335.0, 200.0, 50.0, 26.0));
+            led(&painter, panel.pos(300.0, 213.0), panel.len(5.0), Color32::from_rgb(90, 255, 90), if params.bypass.value() { 0.0 } else { 1.0 });
+
+            let (interacted, busy) = ui.input(|i| {
+                (
+                    i.pointer.any_released() || i.smooth_scroll_delta != egui::Vec2::ZERO || i.events.iter().any(|e| matches!(e, egui::Event::Key { .. })),
+                    i.pointer.any_down(),
+                )
+            });
+            if interacted {
+                self.undo.touch();
+            }
+            if !busy {
+                self.undo.commit_if_changed();
+            }
+        });
+
+        // Keep animating while the needle moves
+        if (self.vu.position() - vu_position(vu_db)).abs() > 1e-3 || self.undo.is_pending() {
+            ui.ctx().request_repaint_after(Duration::from_millis(16));
+        }
+    }
+}
+
+impl {{type}}Editor {
+    fn toolbar(&mut self, ui: &mut Ui, rect: Rect, gui: &GuiContext, params: &{{type}}Params) {
+        ui.painter().rect_filled(rect, 0.0, theme::BG);
+        let mut ui = ui.new_child(UiBuilder::new().max_rect(rect.shrink2(vec2(8.0, 3.0))).layout(Layout::left_to_right(Align::Center)));
+        if ui.add_enabled(self.undo.can_undo(), egui::Button::new("Undo")).clicked() {
+            self.undo.undo(gui);
+        }
+        if ui.add_enabled(self.undo.can_redo(), egui::Button::new("Redo")).clicked() {
+            self.undo.redo(gui);
+        }
+        let ab = if self.undo.active_ab == 0 { "A/B: A" } else { "A/B: B" };
+        if ui.button(ab).clicked() {
+            self.undo.toggle_ab(gui);
+        }
+        ui.add_space(12.0);
+        if self.presets.ui(&mut ui, gui, params).loaded {
+            self.undo.touch();
+        }
+    }
+}

@@ -1,0 +1,6 @@
+# Read by `cargo xtask new fantastic "<Plugin Name>"` and `cargo xtask bundle-suite fantastic`.
+name = "FantasticPlugins"
+kit = "fantastic_kit"
+clap_prefix = "com.fantasticplugins"
+# Start of every VST3 class ID (16 bytes in total; the rest is generated from the plugin name)
+vst3_prefix = "Fantastic"

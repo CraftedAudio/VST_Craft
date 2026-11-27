@@ -1,0 +1,31 @@
+[package]
+name = "c_opto_2a"
+description = "C-Opto 2A by Breakers Audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+# Standalone app for quick testing without a DAW:
+#   cargo run -p c_opto_2a --features standalone --release -- --backend dummy
+[[bin]]
+name = "c_opto_2a_standalone"
+path = "src/main.rs"
+required-features = ["standalone"]
+
+[features]
+standalone = ["nice-plug/standalone"]
+
+[dependencies]
+nice-plug = { workspace = true }
+nice-plug-egui = { workspace = true }
+egui = { workspace = true }
+craft_dsp = { workspace = true }
+craft_gui = { workspace = true }
+breakers_kit = { workspace = true }
+atomic_float = { workspace = true }
+breakers_dsp = { workspace = true }

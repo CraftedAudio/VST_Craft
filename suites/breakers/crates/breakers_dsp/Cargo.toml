@@ -1,0 +1,14 @@
+[package]
+name = "breakers_dsp"
+description = "DSP shared by Breakers Audio plugins: analog hardware models (opto and FET gain cells, mains hum)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+# Kept free of nice-plug so the models build and test fast in isolation.
+[dependencies]
+craft_dsp = { workspace = true }
+num-complex = { workspace = true }
+realfft = { workspace = true }

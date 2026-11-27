@@ -1,0 +1,149 @@
+//! {{name}} by {{suite}}.
+
+mod editor;
+mod factory;
+mod params;
+
+use atomic_float::AtomicF32;
+use nice_plug::prelude::*;
+use nice_plug_egui::{EguiEditorState, RepaintNotifier};
+use params::{{type}}Params;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+
+/// State shared between the audio thread and the editor.
+pub struct Shared {
+    /// RMS level of the latest block, for the VU meter.
+    pub output_rms: AtomicF32,
+    pub repaint: RepaintNotifier,
+}
+
+pub struct {{type}} {
+    params: Arc<{{type}}Params>,
+    shared: Arc<Shared>,
+    editor_state: Arc<EguiEditorState>,
+    sample_rate: f32,
+    bypass_mix: f32,
+    repaint_counter: usize,
+
+    /// Debug builds only: replace the input with a pulsing tone when `FP_TEST_SIGNAL` is set, so
+    /// the standalone's dummy backend can exercise the meters.
+    test_signal: bool,
+    test_n: u64,
+}
+
+impl Default for {{type}} {
+    fn default() -> Self {
+        let params = Arc::new({{type}}Params::default());
+        craft_gui::presets::load_default_at_startup(params.as_ref(), factory::PLUGIN, factory::NOT_IN_PRESETS);
+        Self {
+            params,
+            shared: Arc::new(Shared { output_rms: AtomicF32::new(0.0), repaint: RepaintNotifier::new() }),
+            editor_state: editor::default_state(),
+            sample_rate: 48_000.0,
+            bypass_mix: 0.0,
+            repaint_counter: 0,
+            test_signal: cfg!(debug_assertions) && std::env::var_os("FP_TEST_SIGNAL").is_some(),
+            test_n: 0,
+        }
+    }
+}
+
+impl Plugin for {{type}} {
+    const NAME: &'static str = "{{name}}";
+    const VENDOR: &'static str = {{kit}}::SUITE.vendor;
+    const URL: &'static str = {{kit}}::SUITE.url;
+    const EMAIL: &'static str = {{kit}}::SUITE.email;
+    const VERSION: &'static str = env!("CARGO_PKG_VERSION");
+
+    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[
+        AudioIOLayout {
+            main_input_channels: NonZeroU32::new(2),
+            main_output_channels: NonZeroU32::new(2),
+            ..AudioIOLayout::const_default()
+        },
+        AudioIOLayout {
+            main_input_channels: NonZeroU32::new(1),
+            main_output_channels: NonZeroU32::new(1),
+            ..AudioIOLayout::const_default()
+        },
+    ];
+
+    type Editor = nice_plug_egui::EguiEditor<editor::{{type}}Editor>;
+    type SysExMessage = ();
+    type BackgroundTask = ();
+
+    fn params(&self) -> Arc<dyn Params> {
+        self.params.clone()
+    }
+
+    fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Self::Editor> {
+        editor::create(self.params.clone(), self.shared.clone(), craft_gui::window::remember(&self.editor_state, &self.params.window, factory::PLUGIN))
+    }
+
+    fn activate(&mut self, _layout: &AudioIOLayout, buffer_config: &BufferConfig, _context: &mut impl ActivateContext<Self>) -> bool {
+        self.sample_rate = buffer_config.sample_rate;
+        true
+    }
+
+    fn reset(&mut self) {
+        self.bypass_mix = if self.params.bypass.value() { 1.0 } else { 0.0 };
+    }
+
+    fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, _context: &mut impl ProcessContext<Self>) -> ProcessStatus {
+        let num_samples = buffer.samples();
+        let channels = buffer.channels();
+        if num_samples == 0 || channels == 0 {
+            return ProcessStatus::Normal;
+        }
+        let params = &self.params;
+        let bypass_target = if params.bypass.value() { 1.0 } else { 0.0 };
+        let bypass_step = 1.0 / (0.01 * self.sample_rate);
+        let mut sum_sq = 0.0f32;
+        let io = buffer.as_slice();
+        for i in 0..num_samples {
+            let input = util::db_to_gain(params.input.smoothed.next());
+            let output = util::db_to_gain(params.output.smoothed.next());
+            self.bypass_mix += (bypass_target - self.bypass_mix).clamp(-bypass_step, bypass_step);
+            let test = self.test_signal.then(|| {
+                let t = self.test_n as f32 / self.sample_rate;
+                self.test_n += 1;
+                0.25 * (0.6 + 0.4 * (t * 1.5).sin()) * (std::f32::consts::TAU * 220.0 * t).sin()
+            });
+            for ch in io.iter_mut() {
+                let dry = test.unwrap_or(ch[i]);
+                // The hardware model goes here
+                let wet = dry * input * output;
+                ch[i] = wet * (1.0 - self.bypass_mix) + dry * self.bypass_mix;
+                sum_sq += ch[i] * ch[i];
+            }
+        }
+
+        if self.editor_state.is_open() {
+            let rms = (sum_sq / (num_samples * channels) as f32).sqrt();
+            self.shared.output_rms.store(rms, Ordering::Relaxed);
+            self.repaint_counter += num_samples;
+            if self.repaint_counter as f32 > self.sample_rate / 60.0 {
+                self.repaint_counter = 0;
+                self.shared.repaint.request_repaint();
+            }
+        }
+        ProcessStatus::Normal
+    }
+}
+
+impl ClapPlugin for {{type}} {
+    const CLAP_ID: &'static str = "{{clap_id}}";
+    const CLAP_DESCRIPTION: Option<&'static str> = Some("{{name}} by {{suite}}");
+    const CLAP_MANUAL_URL: Option<&'static str> = None;
+    const CLAP_SUPPORT_URL: Option<&'static str> = None;
+    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Stereo, ClapFeature::Mono];
+}
+
+impl Vst3Plugin for {{type}} {
+    const VST3_CLASS_ID: [u8; 16] = *b"{{vst3_id}}";
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx];
+}
+
+nice_export_clap!({{type}});
+nice_export_vst3!({{type}});

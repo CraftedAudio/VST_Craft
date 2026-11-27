@@ -1,0 +1,16 @@
+[package]
+name = "breakers_pitch"
+description = "Shared by the Breakers vocal tuners (B-Pitch, B-Pitch RT): the saved scale, the scale bus between instances, and the studio look"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+nice-plug = { workspace = true }
+egui = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+craft_tune = { workspace = true }
+breakers_kit = { workspace = true }

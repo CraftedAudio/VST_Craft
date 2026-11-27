@@ -1,0 +1,113 @@
+MANUAL = {
+    "name": "B-DeBreath",
+    "suite": "breakers",
+    "series": "core",
+    "subtitle": "Automatic Breath Remover",
+    "cover": "b_debreath.png",
+    "tagline": "Finds the breaths in a vocal or voice-over and turns them down for you: smoothly, in time, and without gaps.",
+    "toolbar_crop": (0, 0, 0.66, 0.064),
+    "welcome": [
+        "Thank you for choosing B-DeBreath. Editing breaths by hand is slow, careful work; B-DeBreath does it automatically while you play, and gives you the controls to decide exactly what counts as a breath and how much of it to keep.",
+        "This guide explains how detection works, what each control does, and how to get natural results on singing and speech.",
+    ],
+    "intro": [
+        "B-DeBreath listens to a voice and recognizes breaths as they happen, then lowers them by the amount you choose, with smooth fades in and out. It works in real time on a vocal or dialogue track, with no rendering or region editing.",
+        "Every few milliseconds it rates the sound for how much it resembles a breath: noisy rather than pitched, energy in the middle of the spectrum, little low end, and not a sibilant 's' or 'sh'. When the rating is high enough and the level is low enough, it's treated as a breath. Two scrolling graphs show you the rating and the level over the last five seconds, with each detected breath highlighted, so you can see what it's doing and set the thresholds by eye.",
+        "Because B-DeBreath looks a little ahead, the fade-out can finish exactly where a breath starts. Room Tone fills the space under a removed breath with a whisper of noise so the background never drops into silence, and the Breath monitor lets you hear (or print to another track) only what was taken out.",
+    ],
+    "unique": [
+        ("See every breath", "Two five-second graphs show the breath rating and the level, with the detected breaths marked in orange and the thresholds drawn across them."),
+        ("Look-ahead fades", "Detection runs a fraction of a second ahead of the audio, so the fade-out is complete by the time the breath begins: no clipped consonants, no audible pumping."),
+        ("Sibilance stays", "The detector tells breaths apart from 's' and 'sh' sounds, so it lowers breaths without dulling the consonants."),
+        ("Room Tone", "Reduced breaths are filled with very quiet noise so the background doesn't vanish and reappear between phrases."),
+        ("Keep the breaths separately", "The Voice and Breath paths always add up to the original. Run a second instance on Breath to keep the breaths on their own track and mix them back in."),
+        ("Partial reduction", "Breaths don't have to disappear: set Reduction to a few dB for a natural, controlled performance."),
+    ],
+    "quickstart": [
+        "Insert B-DeBreath on a vocal or dialogue track (before compression works best: compression makes breaths louder).",
+        "Play a phrase with breaths in it and watch the **BREATH** graph: breaths rise as orange bumps.",
+        "Drag the **Breath threshold** fader (left of the top graph) so the line sits below the breath bumps but above the singing.",
+        "Drag the **Energy threshold** fader (left of the bottom graph) so the line sits above the breaths' level but below the voice. Detected breaths are shaded in orange in both graphs.",
+        "Set **REDUCTION**: fully down removes breaths; -10 to -20 dB keeps them natural but quieter.",
+        "Adjust **FADE OUT** and **FADE IN** until the edges are smooth (5-20 ms is typical).",
+    ],
+    "quickstart_tips": ["Switch MONITOR to BREATH for a moment: you hear only what is being removed. If you hear parts of words, raise the Breath threshold or lower the Energy threshold."],
+    "overview": {
+        "image": "b_debreath.png",
+        "text": ["Detection is on the left with its two graphs; removal and monitoring are on the right."],
+        "callouts": [
+            (1, 0.03, 0.27, "Breath threshold", "How breath-like a sound must be (0-100) to be treated as a breath."),
+            (2, 0.16, 0.24, "Breath graph", "The breath rating over the last five seconds."),
+            (3, 0.03, 0.67, "Energy threshold", "Breaths must be quieter than this level (-64 to 0 dBFS)."),
+            (4, 0.16, 0.64, "Energy graph", "The signal level over the same five seconds."),
+            (5, 0.78, 0.22, "Reduction meter", "How much the signal is being lowered right now."),
+            (6, 0.93, 0.22, "Reduction", "How far breaths are lowered: 0 dB to fully removed."),
+            (7, 0.78, 0.65, "Fade out / Fade in", "How quickly the level goes down into a breath and back up after it."),
+            (8, 0.78, 0.855, "Monitor", "Hear the cleaned VOICE, or only the BREATH that was taken out."),
+            (9, 0.78, 0.915, "Room Tone", "Fills removed breaths with very quiet noise."),
+        ],
+    },
+    "sections": [
+        {
+            "title": "Detection",
+            "lead": "A sound counts as a breath when it is breath-like enough and quiet enough. Each condition has its own threshold and its own graph.",
+            "blocks": [
+                ("img", {"image": "b_debreath.png", "crop": (0.0, 0.12, 0.77, 0.93), "max_height": 3.6}),
+                ("controls", [
+                    ("Breath threshold", "0-100", "The breath rating a sound needs to be treated as a breath. The rating is high for noisy, unpitched sounds with their energy in the mid range, and low for sung or spoken notes and for sibilants. Lower the threshold to catch softer breaths; raise it if parts of words are caught."),
+                    ("Energy threshold", "-64 to 0 dBFS", "Breaths must also be below this level. It keeps loud, noisy parts of a performance (a shouted word, a strong 'h') from being treated as breaths."),
+                ]),
+                ("h", "Reading the graphs"),
+                ("bullets", [
+                    "The **BREATH** graph (orange) shows the breath rating; the white line is the Breath threshold.",
+                    "The **ENERGY** graph (blue) shows the level; the white line is the Energy threshold.",
+                    "Each detected breath is shaded in orange across both graphs. A breath is detected only where the rating is above its line and the level is below its line.",
+                    "A little hysteresis keeps detection from flickering on and off at the edges.",
+                ]),
+                ("tip", "Very quiet unvoiced consonants, like a soft 'h' at the start of a word, can look like breaths. The Energy threshold is the control for those: lower it until the consonant's level is above the line."),
+            ],
+        },
+        {
+            "title": "Removal",
+            "lead": "Once a breath is detected, B-DeBreath lowers it by the Reduction amount, fading down before it and back up after.",
+            "blocks": [
+                ("img", {"image": "b_debreath.png", "crop": (0.77, 0.12, 1.0, 0.95), "width": 0.32, "max_height": 3.3}),
+                ("controls", [
+                    ("Reduction", "0 dB to -Inf", "How far detected breaths are lowered. At the bottom they are removed completely; a few dB to -20 dB keeps a natural trace."),
+                    ("Fade Out", "0.1-200 ms", "How long the level takes to go down into a breath. Thanks to the look-ahead, the fade ends where the breath begins."),
+                    ("Fade In", "0.1-200 ms", "How long the level takes to come back up after a breath."),
+                    ("Reduction meter", "Display", "The reduction being applied right now, with the value underneath."),
+                ]),
+                ("h", "Look-ahead and latency"),
+                ("p", ["To fade out before a breath, B-DeBreath delays the audio by about 0.22 seconds while the detector looks ahead. It reports this delay to your host, which compensates for it automatically, so the track stays in time with the rest of the mix. For live monitoring, use it on recorded tracks rather than on an input you're singing into."]),
+            ],
+        },
+        {
+            "title": "Monitoring and Room Tone",
+            "blocks": [
+                ("controls", [
+                    ("VOICE", "Monitor", "The normal output: the voice with the breaths reduced."),
+                    ("BREATH", "Monitor", "Only what was taken out. Use it to check detection, or on a duplicate track to keep the breaths separately."),
+                    ("Room Tone", "On / off", "Fills the space under reduced breaths with very quiet noise (at most -80 dB, scaled by how much is reduced), so the background doesn't drop out between phrases."),
+                ]),
+                ("p", ["The Voice and Breath outputs always add up to exactly the original signal. Put B-DeBreath on two copies of a track, one set to Voice and one to Breath with identical settings, and you can mix the breaths back in at any level, or process them differently."]),
+                ("tip", "For dialogue and podcasts, Room Tone keeps the noise floor steady so edits and removed breaths don't sound like holes in the recording."),
+            ],
+        },
+    ],
+    "tips": [
+        ("Before compression", "Place B-DeBreath before compressors and limiters in the chain. Compression raises quiet sounds, including breaths, which makes them harder to tell apart from the voice."),
+        ("Singing", "Start with Reduction around -15 dB, fades of 10-20 ms. Fully removing breaths in singing can sound unnatural; a quieter breath still lets the phrase breathe."),
+        ("Speech and voice-over", "Reduction fully down with Room Tone on, fades of 5-10 ms. Check with BREATH monitoring that soft consonants are left alone."),
+        ("Fast passages", "If quick breaths between words are missed, lower the Breath threshold a little and shorten the fades."),
+    ],
+    "specs": [
+        ("Plugin formats", "VST3 and CLAP (64-bit Windows)."),
+        ("Channels", "Mono and stereo."),
+        ("Detection", "Breath rating 0-100 every 10 ms over the last 40 ms; energy threshold -64 to 0 dBFS."),
+        ("Reduction", "0 dB to complete removal."),
+        ("Fades", "0.1-200 ms in and out."),
+        ("Latency", "About 0.22 s (look-ahead), reported to the host."),
+        ("Factory presets", "10."),
+    ],
+}

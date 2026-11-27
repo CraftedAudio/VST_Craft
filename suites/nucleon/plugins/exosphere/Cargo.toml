@@ -1,0 +1,37 @@
+[package]
+name = "exosphere"
+description = "Exosphere by Nucleon Audio: a complete mastering suite"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+# Standalone app for quick testing without a DAW:
+#   cargo run -p exosphere --features standalone --release -- --backend dummy
+[[bin]]
+name = "exosphere_standalone"
+path = "src/main.rs"
+required-features = ["standalone"]
+
+[features]
+standalone = ["nice-plug/standalone"]
+
+[dependencies]
+nice-plug = { workspace = true }
+nice-plug-egui = { workspace = true }
+egui = { workspace = true }
+craft_dsp = { workspace = true }
+craft_gui = { workspace = true }
+nucleon_kit = { workspace = true }
+nucleon_dsp = { workspace = true }
+atomic_float = { workspace = true }
+rtrb = { workspace = true }
+realfft = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+rfd = { workspace = true }
+symphonia = { version = "0.5", default-features = false, features = ["wav", "pcm", "mp3", "flac", "aac", "isomp4", "aiff", "adpcm"] }

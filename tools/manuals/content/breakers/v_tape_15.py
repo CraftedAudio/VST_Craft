@@ -1,0 +1,120 @@
+MANUAL = {
+    "name": "V-Tape 15",
+    "suite": "breakers",
+    "series": "vintage",
+    "subtitle": "Tube Tape Machine",
+    "cover": "v_tape_15_hero.png",
+    "tagline": "The warmth, weight and gentle movement of a quarter-inch tube tape machine, with its tape echo built in.",
+    "toolbar_crop": (0, 0, 0.55, 0.075),
+    "welcome": [
+        "Thank you for choosing V-Tape 15. It brings the sound of a classic tube-driven quarter-inch tape machine into your mix: the soft saturation, the low-end bump, the subtle wow and flutter and the hiss, plus the slapback and echo you get from the playback head.",
+        "This guide explains each stage of the machine and how to dial in anything from a touch of warmth to obvious tape character.",
+    ],
+    "intro": [
+        "Recording to tape changes a sound in ways that engineers have loved for decades. Loud peaks are rounded off gently instead of clipping, the low end gains weight around the speed's head bump, highs saturate first and soften, and the tape's speed never stays perfectly constant. V-Tape 15 models the whole path: a tube input stage, the record equalization, the tape itself, the playback equalization, wow and flutter, a tube output stage, and tape noise that rides on the signal.",
+        "You choose the tape speed and bias, how hard the head drives the tape (Flux), and the record and playback levels. The tape delay section adds the classic slapback or a feedback echo, with the delay time gliding like a moving head.",
+    ],
+    "unique": [
+        ("The whole machine", "Tube input stage, record and playback EQ, tape saturation, wow and flutter, tube output and noise, in the right order."),
+        ("Two speeds", "7.5 ips for a thicker low end and darker top; 15 ips for a fuller frequency range."),
+        ("Flux", "How hard the head drives the tape: the main control for tape saturation."),
+        ("Tape echo", "Slapback or feedback echo from the playback head, with a lowpass in the echo path and gliding time."),
+        ("Linked levels", "Link I/O moves record and playback levels in opposite directions, so you can drive the tape harder without changing the output level."),
+        ("A calibrated VU", "Input or output metering with a calibration screw, from -24 to -8 dBFS for 0 VU."),
+    ],
+    "quickstart": [
+        "Insert V-Tape 15 on a track, a bus or the mix bus.",
+        "Choose the **SPEED**: 15 ips for a subtle, full-range sound, 7.5 ips for more vintage weight.",
+        "Turn up **RECORD LEVEL** (with **LINK** on, playback comes down automatically) until you hear the saturation you like. **FLUX** sets how quickly the tape saturates.",
+        "Adjust **WOW & FLUTTER**: 50 is the machine as modeled, lower for stability, higher for a worn machine.",
+        "Add **NOISE** to taste, or leave it Off.",
+        "For slapback, raise **DELAY LEVEL** and set **DELAY TIME** around 133 ms (the 15 ips slap) or 266 ms (7.5 ips).",
+    ],
+    "overview": {
+        "image": "v_tape_15_hero.png",
+        "callouts": [
+            (1, 0.035, 0.24, "Speed", "7.5 or 15 inches per second."),
+            (2, 0.155, 0.24, "Monitor", "Input (input stage only) or Repro (the whole tape path)."),
+            (3, 0.27, 0.24, "Bias", "Nominal or Over."),
+            (4, 0.40, 0.20, "VU meter", "Input or output level."),
+            (5, 0.42, 0.50, "In / Out", "Meter source."),
+            (6, 0.585, 0.50, "Calibration", "Sets 0 VU from -24 to -8 dBFS."),
+            (7, 0.645, 0.23, "Delay Time", "1-500 ms."),
+            (8, 0.77, 0.23, "Delay Level", "Off to 100."),
+            (9, 0.895, 0.23, "Lowpass", "Filter in the echo path."),
+            (10, 0.77, 0.50, "Slap / FB", "Single slap or feedback echo."),
+            (11, 0.035, 0.68, "Record Level", "Level onto the tape."),
+            (12, 0.205, 0.73, "Link", "Links record and playback levels."),
+            (13, 0.255, 0.66, "Playback Level", "Level off the tape."),
+            (14, 0.445, 0.70, "Flux", "How hard the head drives the tape."),
+            (15, 0.625, 0.66, "Wow & Flutter", "Speed variations."),
+            (16, 0.83, 0.66, "Noise", "Tape hiss, Off to 0 dB."),
+        ],
+    },
+    "sections": [
+        {
+            "title": "Speed, Bias and Monitor",
+            "blocks": [
+                ("img", {"image": "v_tape_15_hero.png", "crop": (0.02, 0.17, 0.37, 0.48), "width": 0.6, "max_height": 1.7}),
+                ("controls", [
+                    ("Speed", "7.5 / 15 ips", "7.5 ips: a bigger head bump in the lows, less top end and darker hiss. 15 ips: a fuller frequency range, with the hiss an octave higher."),
+                    ("Bias", "Nom / Over", "Over-biasing gives a cleaner, slightly darker sound with less distortion."),
+                    ("Monitor", "Input / Repro", "Input hears only the tube input stage; Repro hears the full path through the tape (the normal setting)."),
+                ]),
+            ],
+        },
+        {
+            "title": "Levels, Flux and the Meter",
+            "blocks": [
+                ("img", {"image": "v_tape_15_hero.png", "crop": (0.02, 0.62, 0.45, 0.99), "width": 0.62, "max_height": 1.9}),
+                ("controls", [
+                    ("Record Level", "-18 to +18 dB", "The level going onto the tape. Higher levels mean more saturation and compression."),
+                    ("Playback Level", "-18 to +18 dB", "The level coming off the tape."),
+                    ("Link", "On / off", "Moving one level moves the other the opposite way, so you can change the amount of saturation without changing the output level."),
+                    ("Flux", "150-1020 nWb/m", "How strongly the head magnetizes the tape. 185 is the reference; higher values saturate sooner and more."),
+                    ("VU In / Out", "Switch", "Shows the input or output level."),
+                    ("Calibration screw", "-24 to -8 dBFS", "Sets which digital level reads 0 VU, so the meter suits your material."),
+                ]),
+                ("p", ["Inside, highs are boosted before the tape and cut after it (pre- and de-emphasis), so high frequencies reach saturation first and soften, the way real tape does."]),
+            ],
+        },
+        {
+            "title": "Wow, Flutter and Noise",
+            "blocks": [
+                ("controls", [
+                    ("Wow & Flutter", "0-100", "Slow and fast speed variations of the tape. 50 is the machine as modeled; 0 is perfectly stable; higher values sound like a worn machine."),
+                    ("Noise", "Off, -40 to 0 dB", "Tape hiss, with modulation noise that rides on the signal. 0 dB is the machine's real noise level."),
+                ]),
+                ("p", ["V-Tape 15 reports 3 ms of latency (the center of the wow and flutter modulation) to your host, which compensates for it automatically."]),
+            ],
+        },
+        {
+            "title": "Tape Delay",
+            "blocks": [
+                ("img", {"image": "v_tape_15_hero.png", "crop": (0.62, 0.17, 0.995, 0.56), "width": 0.62, "max_height": 1.9}),
+                ("controls", [
+                    ("Delay Time", "1-500 ms", "The echo time. 133 ms and 266 ms are the slaps of a real machine at 15 and 7.5 ips. Changes glide like a moving head."),
+                    ("Delay Level", "Off to 100", "The echo's level."),
+                    ("Slap / FB", "Switch", "A single slapback, or a feedback echo with repeats."),
+                    ("Lowpass", "200 Hz-16 kHz", "Darkens the echo for a vintage, out-of-the-way sound."),
+                ]),
+            ],
+        },
+    ],
+    "tips": [
+        ("Mix bus warmth", "15 ips, Nom bias, Flux at the reference, Record Level +2 to +4 with Link on, Wow & Flutter around 20, Noise Off."),
+        ("Drum saturation", "7.5 ips, Flux around 400, Record Level +6 with Link: rounded transients and a fat low end."),
+        ("Rockabilly slap", "Delay Time 133 ms, Slap, Delay Level around 40, Lowpass around 3 kHz on a vocal or guitar."),
+        ("Lo-fi", "7.5 ips, Wow & Flutter at 80-100, Noise at -10 dB."),
+    ],
+    "specs": [
+        ("Plugin formats", "VST3 and CLAP (64-bit Windows)."),
+        ("Channels", "Mono and stereo."),
+        ("Speed / Bias", "7.5 or 15 ips / Nominal or Over."),
+        ("Flux", "150-1020 nWb/m (reference 185)."),
+        ("Tape delay", "1-500 ms, slap or feedback, lowpass 200 Hz-16 kHz."),
+        ("Metering", "VU, input or output, 0 VU adjustable from -24 to -8 dBFS."),
+        ("Latency", "3 ms, reported to the host."),
+        ("Factory presets", "12."),
+    ],
+}

@@ -1,0 +1,198 @@
+//! Band-level editing operations shared by the display, the band panel and menus.
+
+use crate::params::{
+    BandParams, EqParams, Placement, ShapeParam, SlopeParam, MAX_FREQ, MIN_FREQ, NUM_BANDS,
+    THRESHOLD_AUTO,
+};
+use craft_dsp::filter::{design_band, BandDesign, Sos};
+use craft_gui::widgets::set_param;
+use nice_plug::prelude::*;
+
+/// The first unused band slot. `reserved` marks slots that were just claimed but whose `used`
+/// flag hasn't round-tripped through the host yet.
+pub fn first_free(params: &EqParams, reserved: &[bool; NUM_BANDS]) -> Option<usize> {
+    (0..NUM_BANDS).find(|&i| !params.bands[i].used.value() && !reserved[i])
+}
+
+/// Indices of bands that are in use, sorted by frequency (the order shown in the display).
+pub fn used_by_freq(params: &EqParams) -> Vec<usize> {
+    let mut v: Vec<usize> = (0..NUM_BANDS)
+        .filter(|&i| params.bands[i].used.value())
+        .collect();
+    v.sort_by(|&a, &b| {
+        params.bands[a]
+            .freq
+            .value()
+            .total_cmp(&params.bands[b].freq.value())
+    });
+    v
+}
+
+pub struct NewBand {
+    pub shape: ShapeParam,
+    pub freq: f32,
+    pub gain: f32,
+    pub q: f32,
+    pub slope: SlopeParam,
+    pub dyn_range: f32,
+    pub placement: Placement,
+}
+
+impl NewBand {
+    /// A stereo, non-dynamic band from a fitted or sketched design.
+    pub fn from_design(d: &BandDesign) -> Self {
+        Self {
+            shape: ShapeParam::from_shape(d.shape),
+            freq: d.freq as f32,
+            gain: (d.gain_db as f32).clamp(-crate::params::MAX_GAIN, crate::params::MAX_GAIN),
+            q: (d.q as f32).clamp(0.025, 40.0),
+            slope: SlopeParam::from_db(d.slope_db),
+            dyn_range: 0.0,
+            placement: Placement::Stereo,
+        }
+    }
+}
+
+/// Creates one band per design (as many as there are free slots). Returns the new indices.
+pub fn create_many(
+    setter: &ParamSetter,
+    params: &EqParams,
+    reserved: &mut [bool; NUM_BANDS],
+    designs: &[BandDesign],
+) -> Vec<usize> {
+    designs
+        .iter()
+        .filter_map(|d| create(setter, params, reserved, NewBand::from_design(d)))
+        .collect()
+}
+
+/// Initializes a free band slot with fresh settings. Returns its index.
+///
+/// Parameter changes reach the plugin asynchronously, so callers must not read the new values
+/// back from `params` in the same frame.
+pub fn create(
+    setter: &ParamSetter,
+    params: &EqParams,
+    reserved: &mut [bool; NUM_BANDS],
+    new: NewBand,
+) -> Option<usize> {
+    let i = first_free(params, reserved)?;
+    reserved[i] = true;
+    let b = &params.bands[i];
+    reset_band(setter, b);
+    set_param(setter, &b.shape, new.shape);
+    set_param(setter, &b.freq, new.freq.clamp(MIN_FREQ, MAX_FREQ));
+    set_param(setter, &b.gain, new.gain);
+    set_param(setter, &b.q, new.q);
+    set_param(setter, &b.slope, new.slope);
+    set_param(setter, &b.dyn_range, new.dyn_range);
+    set_param(setter, &b.placement, new.placement);
+    set_param(setter, &b.used, true);
+    Some(i)
+}
+
+fn reset_band(setter: &ParamSetter, b: &BandParams) {
+    set_param(setter, &b.enabled, true);
+    set_param(setter, &b.gain_q, false);
+    set_param(setter, &b.dyn_enabled, true);
+    set_param(setter, &b.dyn_custom, false);
+    set_param(setter, &b.threshold, THRESHOLD_AUTO);
+    set_param(setter, &b.attack, 50.0);
+    set_param(setter, &b.release, 50.0);
+    set_param(setter, &b.sidechain, false);
+}
+
+pub fn delete(setter: &ParamSetter, params: &EqParams, i: usize) {
+    set_param(setter, &params.bands[i].used, false);
+}
+
+/// Copies every setting of band `from` into band `to`.
+fn copy_band(setter: &ParamSetter, params: &EqParams, from: usize, to: usize) {
+    let (a, b) = (&params.bands[from], &params.bands[to]);
+    set_param(setter, &b.enabled, a.enabled.value());
+    set_param(setter, &b.shape, a.shape.value());
+    set_param(setter, &b.slope, a.slope.value());
+    set_param(setter, &b.freq, a.freq.value());
+    set_param(setter, &b.gain, a.gain.value());
+    set_param(setter, &b.q, a.q.value());
+    set_param(setter, &b.placement, a.placement.value());
+    set_param(setter, &b.gain_q, a.gain_q.value());
+    set_param(setter, &b.dyn_range, a.dyn_range.value());
+    set_param(setter, &b.dyn_enabled, a.dyn_enabled.value());
+    set_param(setter, &b.dyn_custom, a.dyn_custom.value());
+    set_param(setter, &b.threshold, a.threshold.value());
+    set_param(setter, &b.attack, a.attack.value());
+    set_param(setter, &b.release, a.release.value());
+    set_param(setter, &b.sidechain, a.sidechain.value());
+    set_param(setter, &b.used, true);
+}
+
+/// Splits a band into an L/R (or M/S) pair. Returns the index of the new band.
+pub fn split(
+    setter: &ParamSetter,
+    params: &EqParams,
+    reserved: &mut [bool; NUM_BANDS],
+    i: usize,
+) -> Option<usize> {
+    let j = first_free(params, reserved)?;
+    reserved[j] = true;
+    let (first, second) = if params.bands[i].placement.value().is_mid_side() {
+        (Placement::Mid, Placement::Side)
+    } else {
+        (Placement::Left, Placement::Right)
+    };
+    copy_band(setter, params, i, j);
+    set_param(setter, &params.bands[i].placement, first);
+    set_param(setter, &params.bands[j].placement, second);
+    Some(j)
+}
+
+/// Shape for a band created at a position in the display, as fractions of the display size.
+pub fn shape_for_position(x_frac: f32, y_frac: f32) -> ShapeParam {
+    if x_frac < 0.04 {
+        ShapeParam::LowCut
+    } else if x_frac > 0.96 {
+        ShapeParam::HighCut
+    } else if x_frac < 0.10 {
+        ShapeParam::LowShelf
+    } else if x_frac > 0.90 {
+        ShapeParam::HighShelf
+    } else if y_frac > 0.88 {
+        ShapeParam::Notch
+    } else {
+        ShapeParam::Bell
+    }
+}
+
+/// The static design for a band as shown in the display, with the band's frequency, gain and Q
+/// given as `(freq, gain, q)` (the editor may know newer values than the host has reported back).
+pub fn display_design(
+    params: &EqParams,
+    i: usize,
+    (freq, gain, q): (f32, f32, f32),
+    extra_gain: f32,
+) -> BandDesign {
+    let gain_scale = params.gain_scale.value() as f64 / 100.0;
+    let b = &params.bands[i];
+    let shape = b.shape();
+    let gain_db = (gain + extra_gain) as f64 * gain_scale;
+    BandDesign {
+        shape,
+        freq: freq as f64,
+        gain_db,
+        q: crate::params::effective_q(q as f64, gain_db, shape, b.gain_q.value()),
+        slope_db: b.slope.value().db(),
+    }
+}
+
+/// Magnitude response in dB at each frequency.
+pub fn response_db(design: &BandDesign, sample_rate: f64, freqs: &[f64], out: &mut Vec<f32>) {
+    let mut sos = Sos::identity();
+    design_band(design, sample_rate, &mut sos);
+    out.clear();
+    out.extend(
+        freqs
+            .iter()
+            .map(|&f| (20.0 * sos.magnitude(f, sample_rate).max(1e-9).log10()) as f32),
+    );
+}

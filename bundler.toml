@@ -1,0 +1,174 @@
+# Display names used by `cargo xtask bundle` for the bundle file names.
+# Add one section per plugin package.
+
+[contour_eq]
+name = "Contour EQ"
+
+[taper]
+name = "Taper"
+
+[canopy]
+name = "Canopy"
+
+[terrace]
+name = "Terrace"
+
+[shush]
+name = "Shush"
+
+[cellar]
+name = "Cellar"
+
+[kiln]
+name = "Kiln"
+
+[latch]
+name = "Latch"
+
+[b_delay]
+name = "B-Delay"
+
+[b_reverb]
+name = "B-Reverb"
+
+
+[b_comp]
+name = "B-Comp"
+
+[b_debreath]
+name = "B-DeBreath"
+
+[c_opto_2a]
+name = "C-Opto 2A"
+
+[c_opto_3a]
+name = "C-Opto 3A"
+
+[c_fet_76]
+name = "C-FET 76"
+
+[v_tape_15]
+name = "V-Tape 15"
+
+[v_mu_670]
+name = "V-Mu 670"
+
+[v_peq_1a]
+name = "V-PEQ 1A"
+
+[c_strip_4000e]
+name = "C-Strip 4000E"
+
+[b_harmony]
+name = "B-Harmony"
+
+[c_bus_4000g]
+name = "C-Bus 4000G"
+
+[b_max2]
+name = "B-Max2"
+
+[exosphere]
+name = "Exosphere"
+
+[f_vox]
+name = "F-Vox"
+
+[f_channel]
+name = "F-Channel"
+
+[f_comp]
+name = "F-Comp"
+
+[s_channel]
+name = "S-Channel"
+
+[s_vocals]
+name = "S-Vocals"
+
+[shellac]
+name = "Shellac"
+
+[s_tame]
+name = "S-Tame"
+
+[s_space]
+name = "S-Space"
+
+[b_stereo]
+name = "B-Stereo"
+
+[b_fader]
+name = "B-Fader"
+
+[b_lufs]
+name = "B-LUFS"
+
+[s_bigvocal]
+name = "S-BigVocal"
+
+[s_stack]
+name = "S-Stack"
+
+[g_tube2]
+name = "G-Tube2"
+
+[g_tubemini]
+name = "G-TubeMini"
+
+[v_adt_66]
+name = "V-ADT 66"
+
+[v_master_410]
+name = "V-Master 410"
+
+[b_double]
+name = "B-Double"
+
+[b_bender]
+name = "B-Bender"
+
+[v_tape_37]
+name = "V-Tape 37"
+
+[vocalpitch_rt]
+name = "VocalPitch RT"
+
+[vocalpitch_pro]
+name = "VocalPitch Pro"
+
+[g_drumtrigger]
+name = "G-DrumTrigger"
+
+[b_max3]
+name = "B-Max3"
+
+[b_pitch]
+name = "B-Pitch"
+
+[b_pitch_rt]
+name = "B-Pitch RT"
+
+[keysense]
+name = "KeySense"
+
+[chorale]
+name = "Chorale"
+
+[tandem]
+name = "Tandem"
+
+[refrain]
+name = "Refrain"
+
+[eraverb]
+name = "EraVerb"
+
+[soundsculptor]
+name = "SoundSculptor"
+
+[dragtime]
+name = "DragTime"
+
+[powerdown]
+name = "PowerDown"

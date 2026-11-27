@@ -1,0 +1,16 @@
+[package]
+name = "nucleon_dsp"
+description = "DSP for Nucleon Audio plugins: the mastering modules, their analysis and metering"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+# Kept free of nice-plug so the modules build and test fast in isolation.
+[dependencies]
+craft_dsp = { workspace = true }
+breakers_dsp = { workspace = true }
+num-complex = { workspace = true }
+realfft = { workspace = true }
+rustfft = "6"

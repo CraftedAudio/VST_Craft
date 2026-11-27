@@ -1,0 +1,6 @@
+# The Rust version for local builds and GitHub builds alike, so released binaries come from the
+# same compiler you test with. To upgrade: change the version here (rustup installs it on the next
+# cargo command), rebuild and test.
+[toolchain]
+channel = "1.99.1"
+profile = "default"

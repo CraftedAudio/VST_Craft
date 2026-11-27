@@ -1,0 +1,136 @@
+//! The {{name}} editor, in the suite's standard flat style (see `craft_gui::theme`).
+
+use crate::params::{{type}}Params;
+use crate::Shared;
+use craft_gui::history::History as UndoHistory;
+use craft_gui::meter::{Ballistics, MeterScale};
+use craft_gui::presets::PresetBrowser;
+use craft_gui::theme;
+use craft_gui::widgets::{param_toggle, toggle_button};
+use craft_gui::Knob;
+use egui::{pos2, vec2, Align, Layout, Rect, RichText, Ui, UiBuilder};
+use nice_plug::context::gui::GuiContext;
+use nice_plug::prelude::*;
+use nice_plug_egui::resizable_window::ResizableWindow;
+use nice_plug_egui::{create_egui_editor, EguiEditor, EguiEditorState, EguiNiceSettings, NiceEguiApp};
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+const TOP_BAR: f32 = 32.0;
+
+pub fn default_state() -> Arc<EguiEditorState> {
+    craft_gui::window::editor_state(egui::vec2(560.0, 300.0), 0.0)
+}
+
+pub fn create(params: Arc<{{type}}Params>, shared: Arc<Shared>, state: Arc<EguiEditorState>) -> Option<EguiEditor<{{type}}Editor>> {
+    let mut hint = ResizeHint::default();
+    hint.can_resize = true;
+    hint.can_resize_horizontally = true;
+    hint.can_resize_vertically = true;
+    let repaint = shared.repaint.clone();
+    let undo = UndoHistory::new(params.as_ref());
+    create_egui_editor(
+        state,
+        repaint,
+        EguiNiceSettings::new().with_tile("{{name}}").with_resize_hint(hint),
+        {{type}}Editor {
+            params,
+            shared,
+            gui: None,
+            undo,
+            presets: PresetBrowser::new(crate::factory::PLUGIN, env!("CARGO_PKG_VERSION"), crate::factory::FACTORY, crate::factory::NOT_IN_PRESETS),
+            meter: Ballistics::default(),
+            last_frame: Instant::now(),
+        },
+    )
+}
+
+pub struct {{type}}Editor {
+    params: Arc<{{type}}Params>,
+    shared: Arc<Shared>,
+    gui: Option<GuiContext>,
+    undo: UndoHistory,
+    presets: PresetBrowser,
+    meter: Ballistics,
+    last_frame: Instant,
+}
+
+impl NiceEguiApp for {{type}}Editor {
+    fn build(
+        &mut self,
+        egui_ctx: egui::Context,
+        nice_gui_ctx: GuiContext,
+        _frame: &mut nice_plug_egui::Frame,
+    ) -> Result<(), nice_plug_egui::baseview::HandlerError> {
+        theme::apply(&egui_ctx);
+        self.gui = Some(nice_gui_ctx);
+        Ok(())
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut nice_plug_egui::Frame) {
+        let Some(gui) = self.gui.clone() else { return };
+        let now = Instant::now();
+        let dt = now.duration_since(self.last_frame).as_secs_f32().min(0.1);
+        self.last_frame = now;
+        let rms = self.shared.output_rms.load(Ordering::Relaxed);
+        self.meter.update(20.0 * (rms + 1e-9).log10(), dt);
+
+        let params = self.params.clone();
+        ResizableWindow::new("{{crate}}").min_size(vec2(420.0, 240.0)).show(ui, |ui| {
+            let setter = gui.param_setter();
+            let full = ui.max_rect();
+            ui.painter().rect_filled(full, 0.0, theme::BG);
+            let top = Rect::from_min_max(full.min, pos2(full.max.x, full.min.y + TOP_BAR));
+            self.top_bar(ui, top, &gui, &params);
+
+            let body = Rect::from_min_max(pos2(full.min.x + 12.0, top.max.y + 12.0), pos2(full.max.x - 12.0, full.max.y - 12.0));
+            ui.painter().rect_filled(body, 8.0, theme::PANEL);
+            let meter = Rect::from_min_max(pos2(body.max.x - 30.0, body.min.y + 10.0), pos2(body.max.x - 12.0, body.max.y - 10.0));
+            craft_gui::meter::draw_level(ui.painter(), meter, MeterScale { top_db: 6.0, range_db: 60.0 }, std::slice::from_ref(&self.meter), &[]);
+            let mut knobs = ui.new_child(UiBuilder::new().max_rect(body.shrink(16.0)).layout(Layout::left_to_right(Align::Center)));
+            knobs.add(Knob::new(&params.input, &setter, "INPUT").diameter(64.0).bipolar());
+            knobs.add(Knob::new(&params.output, &setter, "OUTPUT").diameter(64.0).bipolar());
+            param_toggle(&mut knobs, &setter, &params.bypass, "Bypass", theme::WARN);
+
+            let (interacted, busy) = ui.input(|i| {
+                (
+                    i.pointer.any_released() || i.smooth_scroll_delta != egui::Vec2::ZERO || i.events.iter().any(|e| matches!(e, egui::Event::Key { .. })),
+                    i.pointer.any_down(),
+                )
+            });
+            if interacted {
+                self.undo.touch();
+            }
+            if !busy {
+                self.undo.commit_if_changed();
+            }
+        });
+
+        if !self.meter.is_idle() || self.undo.is_pending() {
+            ui.ctx().request_repaint_after(Duration::from_millis(16));
+        }
+    }
+}
+
+impl {{type}}Editor {
+    fn top_bar(&mut self, ui: &mut Ui, rect: Rect, gui: &GuiContext, params: &{{type}}Params) {
+        let mut ui = ui.new_child(UiBuilder::new().max_rect(rect.shrink2(vec2(8.0, 4.0))).layout(Layout::left_to_right(Align::Center)));
+        ui.label(RichText::new("{{name}}").color(theme::ACCENT).strong().size(15.0));
+        ui.add_space(12.0);
+        if ui.add_enabled(self.undo.can_undo(), egui::Button::new("Undo")).clicked() {
+            self.undo.undo(gui);
+        }
+        if ui.add_enabled(self.undo.can_redo(), egui::Button::new("Redo")).clicked() {
+            self.undo.redo(gui);
+        }
+        let ab = if self.undo.active_ab == 0 { "A/B: A" } else { "A/B: B" };
+        if toggle_button(&mut ui, self.undo.active_ab == 1, ab, theme::ACTIVE).clicked() {
+            self.undo.toggle_ab(gui);
+        }
+        ui.add_space(12.0);
+        if self.presets.ui(&mut ui, gui, params).loaded {
+            self.undo.touch();
+        }
+    }
+}

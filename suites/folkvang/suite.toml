@@ -1,0 +1,6 @@
+# Read by `cargo xtask new folkvang "<Plugin Name>"` and `cargo xtask bundle-suite folkvang`.
+name = "Folkvang Audio"
+kit = "folkvang_kit"
+clap_prefix = "com.folkvangaudio"
+# Start of every VST3 class ID (16 bytes in total; the rest is generated from the plugin name)
+vst3_prefix = "Folkvng"

@@ -1,0 +1,11 @@
+[package]
+name = "folkvang_dsp"
+description = "Folkvang Audio signal processing: algorithmic reverb building blocks and networks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+craft_dsp = { workspace = true }

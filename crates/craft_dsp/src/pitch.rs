@@ -1,0 +1,290 @@
+//! Monophonic pitch detection (YIN).
+//!
+//! The difference function is computed with FFTs (an energy term minus twice the cross
+//! correlation), so a 40 ms window costs a couple of FFTs per hop instead of millions of
+//! multiplications. The cumulative mean normalized difference picks the first dip below the
+//! threshold, refined by parabolic interpolation.
+
+use realfft::num_complex::Complex32;
+use realfft::{ComplexToReal, RealFftPlanner, RealToComplex};
+use std::sync::Arc;
+
+/// One detection.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Detection {
+    /// Fundamental in Hz, or None when the frame isn't periodic (or is silent).
+    pub freq: Option<f32>,
+    /// Periodicity: 1 = perfectly periodic, 0 = noise.
+    pub clarity: f32,
+    /// RMS level of the frame in dBFS.
+    pub level_db: f32,
+    /// When `freq` is None but the frame is still fairly periodic (a voice sliding fast, or a
+    /// rough one), the fundamental it most likely has. Only trustworthy as a continuation of a
+    /// pitch already being followed.
+    pub candidate: Option<f32>,
+}
+
+/// A frame this periodic (the normalized difference's dip under this) gives a `candidate`.
+const CANDIDATE_DIP: f32 = 0.45;
+
+pub struct Yin {
+    sr: f32,
+    window: usize,
+    hop: usize,
+    min_freq: f32,
+    max_freq: f32,
+    threshold: f32,
+    silence_db: f32,
+    ring: Vec<f32>,
+    pos: usize,
+    since_hop: usize,
+    frame: Vec<f32>,
+    head: Vec<f32>,
+    spec_x: Vec<Complex32>,
+    spec_h: Vec<Complex32>,
+    corr: Vec<f32>,
+    energy: Vec<f32>,
+    diff: Vec<f32>,
+    fft: Arc<dyn RealToComplex<f32>>,
+    ifft: Arc<dyn ComplexToReal<f32>>,
+    scratch_f: Vec<Complex32>,
+    scratch_i: Vec<Complex32>,
+    last: Detection,
+}
+
+impl Yin {
+    /// `min_freq` sets the window: two periods of the lowest note fit in it.
+    pub fn new(sample_rate: f32, min_freq: f32, max_freq: f32) -> Self {
+        Self::with_hop(sample_rate, min_freq, max_freq, None)
+    }
+
+    /// A detector reporting every `hop` samples (default: an eighth of the window). Shorter
+    /// hops follow a moving voice more closely, at the cost of more FFTs.
+    pub fn with_hop(sample_rate: f32, min_freq: f32, max_freq: f32, hop: Option<usize>) -> Self {
+        let max_period = (sample_rate / min_freq).ceil() as usize;
+        Self::sized(sample_rate, min_freq, max_freq, hop, (2 * max_period + 2).next_power_of_two().max(512))
+    }
+
+    fn sized(sample_rate: f32, min_freq: f32, max_freq: f32, hop: Option<usize>, window: usize) -> Self {
+        let hop = hop.unwrap_or(window / 8).clamp(16, window);
+        let n = 2 * window;
+        let mut planner = RealFftPlanner::<f32>::new();
+        let fft = planner.plan_fft_forward(n);
+        let ifft = planner.plan_fft_inverse(n);
+        let scratch_f = fft.make_scratch_vec();
+        let scratch_i = ifft.make_scratch_vec();
+        Self {
+            sr: sample_rate,
+            window,
+            hop,
+            min_freq,
+            max_freq,
+            threshold: 0.15,
+            silence_db: -60.0,
+            ring: vec![0.0; window],
+            pos: 0,
+            since_hop: 0,
+            frame: vec![0.0; n],
+            head: vec![0.0; n],
+            spec_x: vec![Complex32::default(); n / 2 + 1],
+            spec_h: vec![Complex32::default(); n / 2 + 1],
+            corr: vec![0.0; n],
+            energy: vec![0.0; window + 1],
+            diff: vec![0.0; window / 2 + 1],
+            fft,
+            ifft,
+            scratch_f,
+            scratch_i,
+            last: Detection { freq: None, clarity: 0.0, level_db: -150.0, candidate: None },
+        }
+    }
+
+    pub fn window(&self) -> usize {
+        self.window
+    }
+
+    pub fn hop(&self) -> usize {
+        self.hop
+    }
+
+    pub fn last(&self) -> Detection {
+        self.last
+    }
+
+    /// How periodic a frame must be to count as pitched: the dip of the normalized difference
+    /// that's accepted (default 0.15). Lower is choosier (fewer false pitches on noise), higher
+    /// is more relaxed (breathy or noisy voices still read).
+    pub fn set_threshold(&mut self, threshold: f32) {
+        self.threshold = threshold.clamp(0.02, 0.6);
+    }
+
+    pub fn reset(&mut self) {
+        self.ring.fill(0.0);
+        self.pos = 0;
+        self.since_hop = 0;
+        self.last = Detection { freq: None, clarity: 0.0, level_db: -150.0, candidate: None };
+    }
+
+    /// Feeds one sample; returns a new detection at the end of each hop.
+    #[inline]
+    pub fn push(&mut self, x: f32) -> Option<Detection> {
+        self.ring[self.pos] = x;
+        self.pos = (self.pos + 1) % self.window;
+        self.since_hop += 1;
+        if self.since_hop < self.hop {
+            return None;
+        }
+        self.since_hop = 0;
+        self.last = self.analyze();
+        Some(self.last)
+    }
+
+    fn analyze(&mut self) -> Detection {
+        let w = self.window;
+        let half = w / 2;
+        // Oldest sample first
+        let mut sum_sq = 0.0f32;
+        for i in 0..w {
+            let v = self.ring[(self.pos + i) % w];
+            self.frame[i] = v;
+            sum_sq += v * v;
+        }
+        let level_db = 10.0 * (sum_sq / w as f32 + 1e-12).log10();
+        if level_db < self.silence_db {
+            return Detection { freq: None, clarity: 0.0, level_db, candidate: None };
+        }
+        // Cross correlation of the first half (the integration window) with the whole frame
+        self.frame[w..].fill(0.0);
+        self.head[..half].copy_from_slice(&self.frame[..half]);
+        self.head[half..].fill(0.0);
+        // (the FFT may overwrite its input; the energies below are taken from the ring)
+        let _ = self.fft.process_with_scratch(&mut self.frame, &mut self.spec_x, &mut self.scratch_f);
+        let _ = self.fft.process_with_scratch(&mut self.head, &mut self.spec_h, &mut self.scratch_f);
+        for (x, h) in self.spec_x.iter_mut().zip(&self.spec_h) {
+            *x *= h.conj();
+        }
+        let _ = self.ifft.process_with_scratch(&mut self.spec_x, &mut self.corr, &mut self.scratch_i);
+        let scale = 1.0 / (2 * w) as f32;
+        // Energies of each lagged window via prefix sums
+        self.energy[0] = 0.0;
+        for i in 0..w {
+            let v = self.ring[(self.pos + i) % w];
+            self.energy[i + 1] = self.energy[i] + v * v;
+        }
+        let e0 = self.energy[half];
+        let min_lag = ((self.sr / self.max_freq).floor() as usize).max(2);
+        let max_lag = ((self.sr / self.min_freq).ceil() as usize).min(half - 1);
+        // Cumulative mean normalized difference
+        self.diff[0] = 1.0;
+        let mut running = 0.0f32;
+        for tau in 1..=max_lag {
+            let e_tau = self.energy[tau + half] - self.energy[tau];
+            let d = (e0 + e_tau - 2.0 * self.corr[tau] * scale).max(0.0);
+            running += d;
+            self.diff[tau] = if running > 0.0 { d * tau as f32 / running } else { 1.0 };
+        }
+        let Some(tau) = self.first_dip(min_lag, max_lag, self.threshold) else {
+            let min = (min_lag..=max_lag).map(|t| self.diff[t]).fold(1.0f32, f32::min);
+            let candidate = self.first_dip(min_lag, max_lag, CANDIDATE_DIP.max(self.threshold)).map(|t| self.sr / self.refine(t, max_lag));
+            return Detection { freq: None, clarity: (1.0 - min).clamp(0.0, 1.0), level_db, candidate };
+        };
+        Detection { freq: Some(self.sr / self.refine(tau, max_lag)), clarity: (1.0 - self.diff[tau]).clamp(0.0, 1.0), level_db, candidate: None }
+    }
+
+    /// The first dip of the normalized difference under elow, at its local minimum.
+    fn first_dip(&self, min_lag: usize, max_lag: usize, below: f32) -> Option<usize> {
+        let mut tau = min_lag;
+        while tau <= max_lag {
+            if self.diff[tau] < below {
+                while tau < max_lag && self.diff[tau + 1] < self.diff[tau] {
+                    tau += 1;
+                }
+                return Some(tau);
+            }
+            tau += 1;
+        }
+        None
+    }
+
+    /// The lag of a dip, refined by parabolic interpolation.
+    fn refine(&self, tau: usize, max_lag: usize) -> f32 {
+        if tau > 1 && tau < max_lag {
+            let (a, b, c) = (self.diff[tau - 1], self.diff[tau], self.diff[tau + 1]);
+            let den = a - 2.0 * b + c;
+            if den.abs() > 1e-9 { tau as f32 + 0.5 * (a - c) / den } else { tau as f32 }
+        } else {
+            tau as f32
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn detect(mut signal: impl FnMut(f32) -> f32, sr: f32) -> Detection {
+        let mut y = Yin::new(sr, 50.0, 1500.0);
+        let mut last = None;
+        for i in 0..(sr as usize / 2) {
+            if let Some(d) = y.push(signal(i as f32 / sr)) {
+                last = Some(d);
+            }
+        }
+        last.unwrap()
+    }
+
+    #[test]
+    fn finds_the_fundamental() {
+        let sr = 48_000.0;
+        for f in [82.4f32, 110.0, 220.0, 440.0, 880.0] {
+            // A buzzy voice-like tone: several harmonics
+            let d = detect(|t| (1..6).map(|k| (std::f32::consts::TAU * f * k as f32 * t).sin() / k as f32).sum::<f32>() * 0.3, sr);
+            let got = d.freq.expect("voiced");
+            assert!((got / f - 1.0).abs() < 0.003, "{f}: {got}");
+            assert!(d.clarity > 0.8);
+        }
+    }
+
+    #[test]
+    fn noise_and_silence_are_unvoiced() {
+        let mut s = 1u32;
+        let d = detect(
+            move |_| {
+                s ^= s << 13;
+                s ^= s >> 17;
+                s ^= s << 5;
+                (s as f32 / u32::MAX as f32 - 0.5) * 0.5
+            },
+            48_000.0,
+        );
+        assert!(d.freq.is_none(), "{:?}", d.freq);
+        assert!(detect(|_| 0.0, 48_000.0).freq.is_none());
+    }
+
+    #[test]
+    fn a_fast_slide_gives_a_candidate_where_it_fails_the_threshold() {
+        // A rich tone sliding down 4.4 semitones in 60 ms, read mid-slide: too blurred to pass
+        // the threshold, but the candidate is near the pitch of the window's middle
+        let sr = 48_000.0;
+        let mut y = Yin::new(sr, 80.0, 900.0);
+        let mut phase = 0.0f64;
+        let mut seen = Vec::new();
+        for i in 0..(sr as usize) {
+            let t = i as f32 / sr;
+            let semis = -4.4 * ((t - 0.5) / 0.06).clamp(0.0, 1.0);
+            phase += (262.0 * (semis / 12.0).exp2() / sr) as f64;
+            let x = (1..20).map(|h| (std::f64::consts::TAU * phase * h as f64).sin() as f32 / (h as f32).sqrt()).sum::<f32>() * 0.1;
+            if let Some(d) = y.push(x) {
+                if (0.52..0.58).contains(&t) {
+                    seen.push(d);
+                }
+            }
+        }
+        let failed: Vec<&Detection> = seen.iter().filter(|d| d.freq.is_none()).collect();
+        assert!(!failed.is_empty(), "the slide never failed the threshold");
+        for d in failed {
+            let c = d.candidate.expect("a candidate");
+            assert!((190.0..270.0).contains(&c), "{c}");
+        }
+    }
+}

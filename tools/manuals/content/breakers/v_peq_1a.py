@@ -1,0 +1,107 @@
+MANUAL = {
+    "name": "V-PEQ 1A",
+    "suite": "breakers",
+    "series": "vintage",
+    "subtitle": "Passive Tube Program Equalizer",
+    "cover": "v_peq_1a_hero.png",
+    "tagline": "Broad, musical curves and the famous low-end trick: boost and cut at the same time for weight without mud.",
+    "toolbar_crop": (0, 0, 0.52, 0.09),
+    "welcome": [
+        "Thank you for choosing V-PEQ 1A. It recreates a passive tube program equalizer: broad, gentle curves shaped by passive components, with a tube amplifier making up the level. It flatters almost anything, and its low-frequency section can do something no ordinary EQ does.",
+        "This guide explains each section and the boost-and-cut technique that made this design famous.",
+    ],
+    "intro": [
+        "A passive equalizer shapes the sound with coils, capacitors and resistors, then a tube amplifier restores the level lost in the process. The curves are wide and smooth, so even large boosts sound natural, and the tube stage and transformers add a subtle richness.",
+        "V-PEQ 1A has a low section with separate Boost and Atten (attenuation) controls at a choice of four frequencies, a high-frequency bell with adjustable bandwidth, and a high shelf cut. The secret is in the low section: boost and cut used together don't cancel out. The cut sits a little higher than the boost, so you get a deep low boost with a gentle dip just above it, adding weight without muddiness.",
+    ],
+    "unique": [
+        ("Boost and cut together", "At the same low frequency, the boost and cut overlap rather than cancel: deep lows go up while the low mids come down."),
+        ("Broad, musical curves", "Passive filter shapes that sound natural even with large boosts."),
+        ("Bandwidth control", "The high boost goes from a sharp, focused lift to a broad, airy one."),
+        ("Tube makeup stage", "The tube amplifier and transformers add warmth, a slight top-end roll-off and a small upper-mid lift."),
+        ("In switch keeps the tone", "Switching the curves out still passes the signal through the tube stage, so you can compare EQ alone."),
+        ("Output metering", "A meter with a clip lamp, and a +/-18 dB output gain."),
+    ],
+    "quickstart": [
+        "Insert V-PEQ 1A on a track, a bus or the mix.",
+        "For more low end, choose a **LOW FREQUENCY** (60 Hz for bass and kick, 100 Hz for fuller instruments) and raise the low **BOOST**.",
+        "For the classic trick, also raise the low **ATTEN** a little: the lows stay big while the muddy region above them clears up.",
+        "For air and presence, pick a **HIGH FREQUENCY** (8-12 kc), raise the high **BOOST** and set **BANDWIDTH** (broad for air, sharp for focus).",
+        "To soften harsh highs, choose an **ATTEN SEL** frequency and raise the high **ATTEN**.",
+        "Use **GAIN** to match the level, and the **IN** switch to compare.",
+    ],
+    "overview": {
+        "image": "v_peq_1a_hero.png",
+        "callouts": [
+            (1, 0.035, 0.62, "In", "Curves in or out (the tube stage stays in)."),
+            (2, 0.215, 0.24, "Low Boost", "0-10 at the low frequency."),
+            (3, 0.34, 0.24, "Low Atten", "0-10 at the low frequency."),
+            (4, 0.495, 0.24, "High Boost", "0-10 at the high frequency."),
+            (5, 0.625, 0.24, "High Atten", "High shelf cut, 0-10."),
+            (6, 0.745, 0.28, "Atten Sel", "High cut frequency: 5, 10 or 20 kc."),
+            (7, 0.84, 0.18, "Meter", "Output level with a clip lamp."),
+            (8, 0.225, 0.74, "Low Frequency", "20, 30, 60 or 100 Hz (CPS)."),
+            (9, 0.365, 0.74, "Bandwidth", "Sharp to broad for the high boost."),
+            (10, 0.51, 0.74, "High Frequency", "3 to 16 kc (kHz)."),
+            (11, 0.665, 0.74, "Mains", "50 Hz, 60 Hz or Off."),
+            (12, 0.855, 0.68, "Gain", "Output gain, plus or minus 18 dB."),
+        ],
+    },
+    "sections": [
+        {
+            "title": "Low Frequency Section",
+            "blocks": [
+                ("img", {"image": "v_peq_1a_hero.png", "crop": (0.2, 0.15, 0.45, 0.99), "width": 0.4, "max_height": 3.0}),
+                ("controls", [
+                    ("Low Frequency (CPS)", "20, 30, 60, 100 Hz", "The frequency of both the low boost and the low cut."),
+                    ("Boost", "0-10 (up to 18 dB)", "A broad low shelf boost."),
+                    ("Atten", "0-10 (up to 18 dB)", "A low cut, placed a little higher than the boost."),
+                ]),
+                ("h", "Boost and cut together"),
+                ("p", ["Because the cut sits above the boost, using both does not cancel out. With both at 10 on 60 Hz, the result is about +7 dB at 20 Hz and about -5 dB around 100-200 Hz: deeper, tighter lows with the muddy low mids pulled back. Smaller amounts of each give subtler versions of the same shape."]),
+                ("tip", "On a kick or bass: 60 Hz, Boost around 5, Atten around 3. The low end gets weight and the boxiness above it clears."),
+            ],
+        },
+        {
+            "title": "High Frequency Section",
+            "blocks": [
+                ("img", {"image": "v_peq_1a_hero.png", "crop": (0.44, 0.15, 0.82, 0.99), "width": 0.58, "max_height": 3.0}),
+                ("controls", [
+                    ("High Frequency (KCS)", "3, 4, 5, 8, 10, 12, 16 kHz", "The center of the high boost."),
+                    ("Boost", "0-10 (up to 20 dB)", "A bell boost at the high frequency."),
+                    ("Bandwidth", "Sharp to Broad", "The width of the high boost: sharp for presence and focus, broad for air."),
+                    ("Atten Sel", "5, 10, 20 kHz", "The frequency of the high cut."),
+                    ("Atten", "0-10 (up to 18 dB)", "A high shelf cut, to soften harshness or tame bright sources."),
+                ]),
+            ],
+        },
+        {
+            "title": "In, Mains, Gain and Meter",
+            "blocks": [
+                ("controls", [
+                    ("In", "Switch + lamp", "Switches the EQ curves in or out. The signal still passes through the tube stage and transformers either way, so you hear only the effect of the EQ when you compare."),
+                    ("Mains", "50 Hz, 60 Hz, Off", "The unit's mains hum and noise, or Off."),
+                    ("Gain", "-18 to +18 dB", "Output gain."),
+                    ("Meter", "dBFS", "Output level, with a clip lamp that lights near full scale."),
+                ]),
+                ("p", ["With all controls at zero, V-PEQ 1A is not perfectly flat: the tube stage and transformers add a slight top-end roll-off and a small lift in the upper mids, just like the hardware."]),
+            ],
+        },
+    ],
+    "tips": [
+        ("Mix bus sheen", "High Frequency 12 kc, Boost 2-3, Bandwidth broad; Low 30 Hz Boost 2. A gentle lift at both ends."),
+        ("Vocal presence", "High Frequency 5 or 8 kc, Boost 3-4, Bandwidth toward sharp; Atten Sel 20 kHz with a little Atten to keep it smooth."),
+        ("Bass guitar", "Low 100 Hz Boost 4, Atten 2: full, round and clear."),
+        ("Dark and warm", "Atten Sel 10 kHz, Atten 3-5, and the tube stage does the rest."),
+    ],
+    "specs": [
+        ("Plugin formats", "VST3 and CLAP (64-bit Windows)."),
+        ("Channels", "Mono and stereo."),
+        ("Low section", "20/30/60/100 Hz; boost and cut up to 18 dB each."),
+        ("High boost", "3-16 kHz, up to 20 dB, variable bandwidth."),
+        ("High cut", "5/10/20 kHz shelf, up to 18 dB."),
+        ("Output", "+/-18 dB, meter with clip lamp."),
+        ("Latency", "None."),
+        ("Factory presets", "14."),
+    ],
+}

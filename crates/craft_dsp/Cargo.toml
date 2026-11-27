@@ -1,0 +1,13 @@
+[package]
+name = "craft_dsp"
+description = "Shared DSP building blocks for every plugin suite in the workspace"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+# Kept free of nice-plug so DSP code builds and tests fast in isolation.
+[dependencies]
+num-complex = { workspace = true }
+realfft = { workspace = true }

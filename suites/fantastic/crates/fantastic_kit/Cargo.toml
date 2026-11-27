@@ -1,0 +1,11 @@
+[package]
+name = "fantastic_kit"
+description = "FantasticPlugins suite identity and anything shared only within the suite"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+craft_gui = { workspace = true }

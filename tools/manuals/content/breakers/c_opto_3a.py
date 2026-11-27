@@ -1,0 +1,81 @@
+MANUAL = {
+    "name": "C-Opto 3A",
+    "suite": "breakers",
+    "series": "classic",
+    "subtitle": "Solid-State Optical Leveler",
+    "cover": "c_opto_3a_hero.png",
+    "tagline": "Optical smoothness with a cleaner, firmer grip: the leveler for guitars, drums and anything that needs to sit forward.",
+    "toolbar_crop": (0, 0, 0.6, 0.082),
+    "welcome": [
+        "Thank you for choosing C-Opto 3A. It shares the optical heart of its tube sibling, C-Opto 2A, but with a solid-state output stage: cleaner, a little more forward, and with a detector that leans on the high frequencies.",
+        "This guide explains its controls and how the optical cell behaves.",
+    ],
+    "intro": [
+        "C-Opto 3A is an optical leveling amplifier: the signal drives a light, and a light-sensitive cell turns the gain down as the light grows brighter. The cell reacts in about 10 ms and recovers in two stages, quickly at first and then slowly, holding on longer after sustained compression. The result is smooth, musical leveling that never feels mechanical.",
+        "Compared with a tube design, C-Opto 3A has a cleaner solid-state output stage and a firmer, more upfront sound. Its **HiFreq** control makes high frequencies count more in the detector, which tightens up bright sources and works as a built-in de-esser.",
+    ],
+    "unique": [
+        ("Optical, program-dependent", "No attack or release knobs: the cell follows the music, fast then slow, with a memory of heavy compression."),
+        ("Clean solid-state stage", "Less color than a tube unit, with a clear, forward character."),
+        ("HiFreq emphasis", "Turned down from Flat, high frequencies drive the compression harder: bright guitars and cymbals get controlled first."),
+        ("Comp or Limit", "Soft 3:1 leveling, or 100:1 limiting, from one switch."),
+        ("Analog character", "Mains hum and noise at 50 or 60 Hz, or Off."),
+        ("Classic VU", "Gain reduction, input or output on a VU meter."),
+    ],
+    "quickstart": [
+        "Insert C-Opto 3A on a guitar, drum, bass or vocal track.",
+        "With the **VU DISPLAY** switch on **GR**, turn **PEAK REDUCTION** up for 3-6 dB of reduction.",
+        "Switch the meter to **OUT** and set **GAIN** to bring the level back up (about 4 is unity).",
+        "Choose **COMP** for leveling or **LIMITER** for firmer peak control.",
+        "Use **HIFREQ** to make bright parts of the sound push the compression harder.",
+    ],
+    "overview": {
+        "image": "c_opto_3a_hero.png",
+        "callouts": [
+            (1, 0.07, 0.26, "Gain", "Output level (makeup), 0-10."),
+            (2, 0.11, 0.80, "VU Display", "IN, GR or OUT."),
+            (3, 0.38, 0.22, "VU meter", "Gain reduction or level."),
+            (4, 0.77, 0.26, "Peak Reduction", "The amount of compression, 0-10."),
+            (5, 0.76, 0.80, "Comp / Limiter", "Leveling or limiting."),
+            (6, 0.255, 0.92, "Analog", "50 Hz, 60 Hz or Off."),
+            (7, 0.565, 0.92, "HiFreq", "High-frequency emphasis in the detector; Flat is fully clockwise."),
+        ],
+    },
+    "sections": [
+        {
+            "title": "The Controls",
+            "blocks": [
+                ("img", {"image": "c_opto_3a_hero.png", "crop": (0.0, 0.12, 1.0, 0.84), "max_height": 2.8}),
+                ("controls", [
+                    ("Peak Reduction", "0-10", "Drives the optical cell: the amount of compression. The response isn't linear, so most of the action is in the upper half."),
+                    ("Gain", "0-10", "Output level. About 4 is unity gain when nothing is being compressed."),
+                    ("Comp / Limiter", "Switch", "Comp: soft, about 3:1. Limiter: about 100:1."),
+                    ("VU Display", "IN, GR, OUT", "What the meter shows; 0 VU is -18 dBFS."),
+                    ("HiFreq", "0-100 (Flat at 100)", "Turned down from Flat, high frequencies count more in the detector, so bright material is compressed harder."),
+                    ("Analog", "50 Hz, 60 Hz, Off", "Mains hum and noise of the unit, or Off."),
+                ]),
+                ("h", "How the optical cell responds"),
+                ("bullets", [
+                    "About 10 ms attack.",
+                    "Two-stage release: roughly half the reduction comes back within tens of milliseconds, the rest over half a second to several seconds.",
+                    "After long, heavy compression, recovery slows down further, as with a real cell.",
+                ]),
+            ],
+        },
+    ],
+    "tips": [
+        ("Electric guitars", "Comp, 3-5 dB of reduction, HiFreq around 60 to keep pick attack and fizz in check."),
+        ("Drum overheads", "Limiter with light reduction tames cymbal peaks while keeping the kit natural."),
+        ("Sibilance control", "Turn HiFreq down to 20-40 on a vocal: esses and bright consonants push the compression and get smoothed."),
+        ("Bass DI", "Comp with 4-6 dB of reduction gives even notes with a clean, solid tone."),
+    ],
+    "specs": [
+        ("Plugin formats", "VST3 and CLAP (64-bit Windows)."),
+        ("Channels", "Mono and stereo (one detector for both channels)."),
+        ("Compression", "Optical cell, about 10 ms attack, two-stage program-dependent release."),
+        ("Ratio", "About 3:1 (Comp) or 100:1 (Limiter)."),
+        ("Metering", "VU: input, gain reduction or output; 0 VU = -18 dBFS."),
+        ("Latency", "None."),
+        ("Factory presets", "11."),
+    ],
+}

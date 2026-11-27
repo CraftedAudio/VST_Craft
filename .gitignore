@@ -1,0 +1,23 @@
+/target
+**/*.rs.bk
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor settings
+.vscode/
+.idea/
+
+# Third-party manuals used as reference while designing; never published
+/Reference Docs/
+
+# Generated user guides (rebuild with tools/manuals/build.py, published with releases).
+# The logos in Manuals/Images are sources and stay in the repo.
+/Manuals/**/*.pdf
+
+# Private name list for the manual builder's name guard
+/tools/manuals/banned_names.txt
+
+# Manual builder caches
+__pycache__/
+/tools/manuals/.cache/
