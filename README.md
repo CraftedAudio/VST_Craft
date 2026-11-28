@@ -24,7 +24,7 @@ Click a screenshot for the full size. Every plugin has a PDF user guide with a t
 Modern mixing tools in one flat style: EQ, compressor, limiter, multiband, de-esser, gate, reverb, distortion and delay.
 
 <table>
-<tr><td width="50%" align="center"><a href="tools/manuals/screens/contour_eq_showcase.png"><img src="tools/manuals/screens/contour_eq_showcase.png" alt="Contour EQ"></a><br><b>Contour EQ</b>: EQ with a live spectrum analyzer and per-band controls</td><td width="50%" align="center"><a href="tools/manuals/screens/terrace_hero.png"><img src="tools/manuals/screens/terrace_hero.png" alt="Terrace"></a><br><b>Terrace</b>: Multiband dynamics</td></tr>
+<tr><td width="50%" align="center"><a href="tools/manuals/screens/contour_eq_showcase.png"><img src="tools/manuals/screens/contour_eq_showcase.png" alt="Contour EQ"></a><br><b>Contour EQ</b>: EQ with a live spectrum analyzer and per-band controls</td><td width="50%" align="center"><a href="tools/manuals/screens/kiln_hero.png"><img src="tools/manuals/screens/kiln_hero.png" alt="Kiln"></a><br><b>Kiln</b>: Multiband saturation and distortion</td></tr>
 </table>
 
 ### Breakers Audio
