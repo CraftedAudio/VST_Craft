@@ -4,3 +4,5 @@ kit = "breakers_kit"
 clap_prefix = "com.breakersaudio"
 # Start of every VST3 class ID (16 bytes in total; the rest is generated from the plugin name)
 vst3_prefix = "Breakers"
+# Shown by the installer (release manifest.json)
+description = "Hardware-style processors in six series: channel strips, compressors, EQs, tape, vocal tools and drum triggering"

@@ -9,6 +9,9 @@
 #   Breakers-Audio-macOS-v0.2.0.zip
 #     (the same, with the macOS bundles)
 #
+# Also attached: manifest.json (tools/release/manifest.py), listing every suite with its plugins,
+# guides and per-platform download (size, SHA-256, URL), for an installer to read.
+#
 # With "Create a draft release" on, the zips are attached to a draft release for the version;
 # check it on the Releases page and publish it there. With it off, the zips are only attached to
 # the workflow run (a test build).
@@ -147,6 +150,9 @@ jobs:
     env:
       VERSION: ${{ inputs.version }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          path: repo
       - uses: actions/download-artifact@v4
         with:
           path: in
@@ -171,10 +177,16 @@ jobs:
             done
           done
           ls -l dist
+      - name: Manifest (for the installer)
+        run: |
+          python3 repo/tools/release/manifest.py --version "$VERSION" --commit "$GITHUB_SHA" \
+            --repo "$GITHUB_REPOSITORY" --windows in/windows --macos mac --dist dist
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ inputs.version }}
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/manifest.json
           if-no-files-found: error
       - name: Draft release
         if: ${{ inputs.draft_release }}
@@ -182,7 +194,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$VERSION" dist/*.zip \
+          gh release create "$VERSION" dist/*.zip dist/manifest.json \
             --draft \
             --target "$GITHUB_SHA" \
             --title "$VERSION" \
