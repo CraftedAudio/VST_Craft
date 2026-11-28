@@ -9,10 +9,11 @@ Audio plugins (VST3 + CLAP) written in Rust with [nice-plug](https://codeberg.or
 | Suite | Folder | Look | Plugins |
 |---|---|---|---|
 | **FantasticPlugins** | [`suites/fantastic`](suites/fantastic/README.md) | One modern, flat style across the suite | Contour EQ, Taper, Canopy, Terrace, Shush, Cellar, Kiln, Latch, Refrain |
-| **Breakers Audio** | [`suites/breakers`](suites/breakers/README.md) | A different front panel for each plugin, many modeled on real hardware | Core Series: B-Delay, B-Reverb, B-Comp, B-DeBreath, B-Harmony, B-Max2, B-Max3, B-Pitch, B-Pitch RT, B-Stereo, B-Fader; Classics Series: C-Opto 2A, C-Opto 3A, C-FET 76, C-Strip 4000E, C-Bus 4000G; Vintage Series: V-Tape 15, V-Mu 670, V-PEQ 1A; Florence Series: F-Vox, F-Channel, F-Comp; Session Series: S-Channel, S-Vocals, S-Tame, S-Space |
+| **Breakers Audio** | [`suites/breakers`](suites/breakers/README.md) | A different front panel for each plugin, many modeled on real hardware | **Core Series:** B-Bender, B-Comp, B-DeBreath, B-Delay, B-Double, B-Fader, B-Harmony, B-LUFS, B-Max2, B-Max3, B-Pitch, B-Pitch RT, B-Reverb, B-Stereo<br>**Classics Series:** C-Bus 4000G, C-FET 76, C-Opto 2A, C-Opto 3A, C-Strip 4000E<br>**Vintage Series:** V-ADT 66, V-Master 410, V-Mu 670, V-PEQ 1A, V-Tape 15, V-Tape 37<br>**Florence Series:** F-Channel, F-Comp, F-Vox<br>**Session Series:** S-BigVocal, S-Channel, S-Space, S-Stack, S-Tame, S-Vocals<br>**Guild Series:** G-DrumTrigger, G-Tube2, G-TubeMini |
 | **Aldebaran Audio** | [`suites/aldebaran`](suites/aldebaran/README.md) | The brand's navy night sky with an orange star | VocalPitch RT, VocalPitch Pro, KeySense, Chorale, Tandem |
 | **Nucleon Audio** | [`suites/nucleon`](suites/nucleon/README.md) | Dark analyzer-centered workstation style | Exosphere (mastering suite with 21 modules), Shellac (record player emulator) |
 | **Folkvang Audio** | [`suites/folkvang`](suites/folkvang/README.md) | One wide row of grouped knobs, themed by era (or light/dark) | EraVerb (vintage algorithmic reverb, 22 modes) |
+| **Audio Crew** | [`suites/audiocrew`](suites/audiocrew/README.md) | Navy theme with an accent color per module | SoundSculptor (shaped multi-effect), DragTime (tape-style half-speed), PowerDown (tape stops and backspins) |
 
 ## Layout
 
