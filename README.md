@@ -6,14 +6,68 @@ Audio plugins (VST3 + CLAP) written in Rust with [nice-plug](https://codeberg.or
 
 ## Suites
 
-| Suite | Folder | Look | Plugins |
-|---|---|---|---|
-| **FantasticPlugins** | [`suites/fantastic`](suites/fantastic/README.md) | One modern, flat style across the suite | Contour EQ, Taper, Canopy, Terrace, Shush, Cellar, Kiln, Latch, Refrain |
-| **Breakers Audio** | [`suites/breakers`](suites/breakers/README.md) | A different front panel for each plugin, many modeled on real hardware | **Core Series:** B-Bender, B-Comp, B-DeBreath, B-Delay, B-Double, B-Fader, B-Harmony, B-LUFS, B-Max2, B-Max3, B-Pitch, B-Pitch RT, B-Reverb, B-Stereo<br>**Classics Series:** C-Bus 4000G, C-FET 76, C-Opto 2A, C-Opto 3A, C-Strip 4000E<br>**Vintage Series:** V-ADT 66, V-Master 410, V-Mu 670, V-PEQ 1A, V-Tape 15, V-Tape 37<br>**Florence Series:** F-Channel, F-Comp, F-Vox<br>**Session Series:** S-BigVocal, S-Channel, S-Space, S-Stack, S-Tame, S-Vocals<br>**Guild Series:** G-DrumTrigger, G-Tube2, G-TubeMini |
-| **Aldebaran Audio** | [`suites/aldebaran`](suites/aldebaran/README.md) | The brand's navy night sky with an orange star | VocalPitch RT, VocalPitch Pro, KeySense, Chorale, Tandem |
-| **Nucleon Audio** | [`suites/nucleon`](suites/nucleon/README.md) | Dark analyzer-centered workstation style | Exosphere (mastering suite with 21 modules), Shellac (record player emulator) |
-| **Folkvang Audio** | [`suites/folkvang`](suites/folkvang/README.md) | One wide row of grouped knobs, themed by era (or light/dark) | EraVerb (vintage algorithmic reverb, 22 modes) |
-| **Audio Crew** | [`suites/audiocrew`](suites/audiocrew/README.md) | Navy theme with an accent color per module | SoundSculptor (shaped multi-effect), DragTime (tape-style half-speed), PowerDown (tape stops and backspins) |
+| Suite | Plugins |
+|---|---|
+| [**FantasticPlugins**](suites/fantastic/README.md) | Contour EQ, Taper, Canopy, Terrace, Shush, Cellar, Kiln, Latch, Refrain |
+| [**Breakers Audio**](suites/breakers/README.md) | **Core Series:** B-Bender, B-Comp, B-DeBreath, B-Delay, B-Double, B-Fader, B-Harmony, B-LUFS, B-Max2, B-Max3, B-Pitch, B-Pitch RT, B-Reverb, B-Stereo<br>**Classics Series:** C-Bus 4000G, C-FET 76, C-Opto 2A, C-Opto 3A, C-Strip 4000E<br>**Vintage Series:** V-ADT 66, V-Master 410, V-Mu 670, V-PEQ 1A, V-Tape 15, V-Tape 37<br>**Florence Series:** F-Channel, F-Comp, F-Vox<br>**Session Series:** S-BigVocal, S-Channel, S-Space, S-Stack, S-Tame, S-Vocals<br>**Guild Series:** G-DrumTrigger, G-Tube2, G-TubeMini |
+| [**Aldebaran Audio**](suites/aldebaran/README.md) | VocalPitch RT, VocalPitch Pro, KeySense, Chorale, Tandem |
+| [**Nucleon Audio**](suites/nucleon/README.md) | Exosphere, Shellac |
+| [**Folkvang Audio**](suites/folkvang/README.md) | EraVerb |
+| [**Audio Crew**](suites/audiocrew/README.md) | SoundSculptor, DragTime, PowerDown |
+
+## Showcase
+
+Click a screenshot for the full size. Every plugin has a PDF user guide with a tour of its controls (see [Releases](https://github.com/CraftedAudio/VST_Craft/releases)).
+
+### FantasticPlugins
+
+Modern mixing tools in one flat style: EQ, compressor, limiter, multiband, de-esser, gate, reverb, distortion and delay.
+
+<table>
+<tr><td width="50%" align="center"><a href="tools/manuals/screens/contour_eq_hero.png"><img src="tools/manuals/screens/contour_eq_hero.png" alt="Contour EQ"></a><br><b>Contour EQ</b>: EQ with a live spectrum analyzer</td><td width="50%" align="center"><a href="tools/manuals/screens/terrace_hero.png"><img src="tools/manuals/screens/terrace_hero.png" alt="Terrace"></a><br><b>Terrace</b>: Multiband dynamics</td></tr>
+</table>
+
+### Breakers Audio
+
+Hardware-style processors in six series: channel strips, compressors, EQs, tape, vocal tools and drum triggering.
+
+<table>
+<tr><td width="50%" align="center"><a href="tools/manuals/screens/v_tape_37_hero.png"><img src="tools/manuals/screens/v_tape_37_hero.png" alt="V-Tape 37"></a><br><b>V-Tape 37</b>: Tape machine</td><td width="50%" align="center"><a href="tools/manuals/screens/s_channel_hero.png"><img src="tools/manuals/screens/s_channel_hero.png" alt="S-Channel"></a><br><b>S-Channel</b>: Channel strip</td></tr>
+<tr><td width="50%" align="center"><a href="tools/manuals/screens/c_opto_2a_hero.png"><img src="tools/manuals/screens/c_opto_2a_hero.png" alt="C-Opto 2A"></a><br><b>C-Opto 2A</b>: Optical leveling amplifier</td><td width="50%" align="center"><a href="tools/manuals/screens/v_mu_670_hero.png"><img src="tools/manuals/screens/v_mu_670_hero.png" alt="V-Mu 670"></a><br><b>V-Mu 670</b>: Variable-mu tube compressor</td></tr>
+<tr><td width="50%" align="center"><a href="tools/manuals/screens/b_pitch_rt_hero.png"><img src="tools/manuals/screens/b_pitch_rt_hero.png" alt="B-Pitch RT"></a><br><b>B-Pitch RT</b>: Real-time vocal tuning</td><td width="50%" align="center"><a href="tools/manuals/screens/g_drumtrigger_main.png"><img src="tools/manuals/screens/g_drumtrigger_main.png" alt="G-DrumTrigger"></a><br><b>G-DrumTrigger</b>: Drum replacement and reinforcement</td></tr>
+</table>
+
+### Aldebaran Audio
+
+Vocal tools: real-time and graphical pitch correction, key and tempo detection, choir and doubling.
+
+<table>
+<tr><td width="50%" align="center"><a href="tools/manuals/screens/vocalpitch_pro_hero.png"><img src="tools/manuals/screens/vocalpitch_pro_hero.png" alt="VocalPitch Pro"></a><br><b>VocalPitch Pro</b>: Graphical pitch and timing editor</td><td width="50%" align="center"><a href="tools/manuals/screens/chorale_hero.png"><img src="tools/manuals/screens/chorale_hero.png" alt="Chorale"></a><br><b>Chorale</b>: Choir effect with stage placement</td></tr>
+</table>
+
+### Nucleon Audio
+
+Mastering and character: the Exosphere mastering workstation and a record player emulator.
+
+<table>
+<tr><td width="50%" align="center"><a href="tools/manuals/screens/exosphere_hero.png"><img src="tools/manuals/screens/exosphere_hero.png" alt="Exosphere"></a><br><b>Exosphere</b>: Mastering workstation with 21 modules</td><td width="50%" align="center"><a href="tools/manuals/screens/shellac_hero.png"><img src="tools/manuals/screens/shellac_hero.png" alt="Shellac"></a><br><b>Shellac</b>: Record player emulator</td></tr>
+</table>
+
+### Folkvang Audio
+
+Vintage algorithmic reverb with 22 modes.
+
+<table>
+<tr><td width="100%" align="center"><a href="tools/manuals/screens/eraverb_hero.png"><img src="tools/manuals/screens/eraverb_hero.png" alt="EraVerb"></a><br><b>EraVerb</b>: Vintage algorithmic reverb, 22 modes</td></tr>
+</table>
+
+### Audio Crew
+
+Creative rhythm effects: a shaped multi-effect, tape-style half-speed and tape stops.
+
+<table>
+<tr><td width="50%" align="center"><a href="tools/manuals/screens/soundsculptor_hero.png"><img src="tools/manuals/screens/soundsculptor_hero.png" alt="SoundSculptor"></a><br><b>SoundSculptor</b>: Shaped multi-effect</td><td width="50%" align="center"><a href="tools/manuals/screens/powerdown_hero.png"><img src="tools/manuals/screens/powerdown_hero.png" alt="PowerDown"></a><br><b>PowerDown</b>: Tape stops and backspins</td></tr>
+</table>
 
 ## Layout
 
