@@ -108,7 +108,8 @@ jobs:
 
   macos:
     needs: check
-    runs-on: macos-14
+    # The current macOS image; the bundles still run on macOS 10.15+ (MACOSX_DEPLOYMENT_TARGET)
+    runs-on: macos-latest
     timeout-minutes: 180
     env:
       MACOSX_DEPLOYMENT_TARGET: "10.15"
