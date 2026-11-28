@@ -98,7 +98,7 @@ On a Mac, `rustup target add x86_64-apple-darwin aarch64-apple-darwin`, then `ca
 
 ### Releases
 
-Releases are built on GitHub: Actions tab, **Release**, *Run workflow*, with the version (e.g. `v0.2.0`). It builds Windows and macOS and the user guides, and attaches one zip per suite and platform (`Breakers-Audio-Windows-v0.2.0.zip`, `Breakers-Audio-macOS-v0.2.0.zip`, ...) to a draft release, each sorted by suite and series with a `User Guides` folder. Check the draft on the Releases page, then publish it. Turn off *Create a draft release* for a test build whose zips are only attached to the run.
+Releases are built on GitHub. First set the new version under `[workspace.package]` in `Cargo.toml` (hosts show it as the plugin version), commit and push. Then: Actions tab, **Release**, *Run workflow*, with the same version (e.g. `v0.2.0`); the run stops at once if the two don't match. It builds Windows and macOS and the user guides, and attaches one zip per suite and platform (`Breakers-Audio-Windows-v0.2.0.zip`, `Breakers-Audio-macOS-v0.2.0.zip`, ...) to a draft release, each sorted by suite and series with a `User Guides` folder. Check the draft on the Releases page, then publish it. Turn off *Create a draft release* for a test build whose zips are only attached to the run.
 
 `rust-toolchain.toml` pins the Rust version, so local and release builds use the same compiler.
 

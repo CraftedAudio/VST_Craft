@@ -49,14 +49,22 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - name: Version format
+      - uses: actions/checkout@v4
+      - name: Version format, and the same version in Cargo.toml
         env:
           VERSION: ${{ inputs.version }}
         run: |
-          if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+          if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
             echo "::error::Version must look like v1.2.3 (or v1.2.3-beta.1), got '$VERSION'"
             exit 1
           fi
+          # The version line under [workspace.package] in the root Cargo.toml
+          cargo_version=$(sed -n '/^\[workspace\.package\]/,/^\[/{s/^version *= *"\(.*\)".*/\1/p}' Cargo.toml)
+          if [ "v$cargo_version" != "$VERSION" ]; then
+            echo "::error::Cargo.toml has version = \"$cargo_version\" but this release is $VERSION. Set version = \"${VERSION#v}\" under [workspace.package] in Cargo.toml, commit and push, then run the workflow again."
+            exit 1
+          fi
+          echo "Version $VERSION matches Cargo.toml"
 
   guides:
     needs: check
