@@ -55,7 +55,16 @@ pub fn create(
             gui: None,
             streams: None,
             analyzers: Default::default(),
-            ui: UiState::default(),
+            ui: {
+                let mut ui = UiState::default();
+                // Debug builds: `FP_SELECT=<band number>` opens with that band selected (screenshots)
+                if let Some(band) = std::env::var("FP_SELECT").ok().filter(|_| cfg!(debug_assertions)).and_then(|b| b.parse::<usize>().ok()) {
+                    if (1..=NUM_BANDS).contains(&band) {
+                        ui.select_only(band - 1);
+                    }
+                }
+                ui
+            },
             history,
             presets: PresetBrowser::new(
                 crate::factory::PLUGIN,

@@ -610,6 +610,16 @@ impl PresetBrowser {
                 }
             }
             self.refresh();
+            // Debug builds: name the factory preset a plugin loaded at startup (`FP_PRESET`,
+            // for screenshots) in the preset bar
+            if cfg!(debug_assertions) {
+                if let Ok(name) = std::env::var("FP_PRESET") {
+                    if let Some(entry) = self.entries.iter().find(|e| e.is_factory() && e.name == name) {
+                        self.current = Some(entry.clone());
+                        self.pending_snapshot = 8;
+                    }
+                }
+            }
         }
         if self.pending_snapshot > 0 {
             self.pending_snapshot -= 1;

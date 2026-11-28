@@ -61,6 +61,9 @@ impl Default for ContourEq {
         // New instances start from the user's "Default Setting" preset; a host restoring a
         // saved project overrides this afterwards
         craft_gui::presets::load_default_at_startup(params.as_ref(), factory::PLUGIN, factory::NOT_IN_PRESETS);
+        if cfg!(debug_assertions) {
+            debug_startup(params.as_ref());
+        }
         Self {
             params,
             shared: Arc::new(Shared::new(streams)),
@@ -84,6 +87,47 @@ impl Default for ContourEq {
             test_signal: cfg!(debug_assertions) && std::env::var_os("FP_TEST_SIGNAL").is_some(),
             test_n: 0,
         }
+    }
+}
+
+/// Debug builds only, for screenshots: a factory preset (`FP_PRESET`), parameters by ID
+/// (`FP_PARAMS`, e.g. "gain_2=5;q_2=2") and the display range in dB (`FP_RANGE`: 3, 6, 12 or
+/// 30) at startup. `FP_SELECT=<band number>` selects a band when the editor opens.
+fn debug_startup(params: &EqParams) {
+    use craft_gui::presets::Val;
+    let map: std::collections::HashMap<String, ParamPtr> = params.param_map().into_iter().map(|(id, p, _)| (id, p)).collect();
+    let set = |id: &str, norm: Option<f32>| {
+        if let (Some(p), Some(n)) = (map.get(id), norm) {
+            // SAFETY: nothing else uses the parameters while the plugin is being constructed
+            unsafe { p._internal_set_normalized_value(n) };
+        }
+    };
+    if let Ok(name) = std::env::var("FP_PRESET") {
+        if let Some(f) = factory::FACTORY.iter().find(|f| f.name == name) {
+            for (id, v) in f.values {
+                let Some(p) = map.get(*id) else { continue };
+                // SAFETY: as above
+                let norm = unsafe {
+                    match v {
+                        Val::F(x) => Some(p.preview_normalized(*x)),
+                        Val::B(b) => Some(*b as u8 as f32),
+                        Val::E(e) => p.string_to_normalized_value(e),
+                    }
+                };
+                set(id, norm);
+            }
+        }
+    }
+    if let Ok(list) = std::env::var("FP_PARAMS") {
+        for (id, value) in list.split(';').filter_map(|kv| kv.split_once('=')) {
+            let Some(p) = map.get(id.trim()) else { continue };
+            // SAFETY: as above
+            let norm = unsafe { value.trim().parse::<f32>().ok().map(|x| p.preview_normalized(x)).or_else(|| p.string_to_normalized_value(value.trim())) };
+            set(id.trim(), norm);
+        }
+    }
+    if let Some(range) = std::env::var("FP_RANGE").ok().and_then(|r| r.parse::<f32>().ok()) {
+        params.display.write().unwrap_or_else(|e| e.into_inner()).range_db = range;
     }
 }
 
