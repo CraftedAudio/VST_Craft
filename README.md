@@ -1,4 +1,6 @@
-# VST Craft
+<p align="center">
+  <img src="Manuals/Images/VST_Craft/VST_Craft%20Logos-png/VST_Craft%20README%20header.png" alt="VST_Craft: Crafted Audio, audio plug-in suites" width="100%">
+</p>
 
 Audio plugins (VST3 + CLAP) written in Rust with [nice-plug](https://codeberg.org/RustAudio/nice-plug), the community-maintained successor to nih-plug. The workspace holds several plugin **suites** (brands). They share DSP and GUI infrastructure, but each suite has its own identity, look and plugins.
 
@@ -147,4 +149,4 @@ The patched crates in `vendor/` keep their own licenses: baseview and egui-basev
 
 ### Brand names and logos
 
-The licenses above cover the source code only. They do not cover the brand names (Breakers Audio, FantasticPlugins, Nucleon Audio, Aldebaran Audio, Folkvang Audio, Audio Crew and the plugin names) or the logos and brand art: the files in `Manuals/Images/` and in the suites' `art/` folders, and the logos the editors draw. All rights to them are reserved. You may build and use the plugins as they are, but if you distribute modified versions, replace the names and logos with your own.
+The licenses above cover the source code only. They do not cover the brand names (Crafted Audio, VST_Craft, Breakers Audio, FantasticPlugins, Nucleon Audio, Aldebaran Audio, Folkvang Audio, Audio Crew and the plugin names) or the logos and brand art: the files in `Manuals/Images/` and in the suites' `art/` folders, and the logos the editors draw. All rights to them are reserved. You may build and use the plugins as they are, but if you distribute modified versions, replace the names and logos with your own.
