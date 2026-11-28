@@ -21,3 +21,6 @@ desktop.ini
 # Manual builder caches
 __pycache__/
 /tools/manuals/.cache/
+
+# Downloaded release zips for checking
+/release-test/
