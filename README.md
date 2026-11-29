@@ -4,6 +4,60 @@
 
 Audio plugins (VST3 + CLAP) written in Rust with [nice-plug](https://codeberg.org/RustAudio/nice-plug), the community-maintained successor to nih-plug. The workspace holds several plugin **suites** (brands). They share DSP and GUI infrastructure, but each suite has its own identity, look and plugins.
 
+## Showcase
+
+Click a screenshot for the full size. Every plugin has a PDF user guide with a tour of its controls (see [Releases](https://github.com/CraftedAudio/VST_Craft/releases)).
+
+### FantasticPlugins
+
+Modern mixing tools in one flat style: EQ, compressor, limiter, multiband, de-esser, gate, reverb, distortion and delay.
+
+<table>
+<tr><td width="50%" align="center"><a href="tools/manuals/screens/contour_eq_showcase.png"><img src="tools/manuals/screens/contour_eq_showcase.png" alt="Contour EQ"></a><br><b>Contour EQ</b>: EQ with a live spectrum analyzer and per-band controls</td><td width="50%" align="center"><a href="tools/manuals/screens/kiln_hero.png"><img src="tools/manuals/screens/kiln_hero.png" alt="Kiln"></a><br><b>Kiln</b>: Multiband saturation and distortion</td></tr>
+</table>
+
+### Breakers Audio
+
+Hardware-style processors in six series: channel strips, compressors, EQs, tape, vocal tools and drum triggering.
+
+<table>
+<tr><td width="50%" align="center"><a href="tools/manuals/screens/v_tape_37_hero.png"><img src="tools/manuals/screens/v_tape_37_hero.png" alt="V-Tape 37"></a><br><b>V-Tape 37</b>: Tape machine</td><td width="50%" align="center"><a href="tools/manuals/screens/s_channel_hero.png"><img src="tools/manuals/screens/s_channel_hero.png" alt="S-Channel"></a><br><b>S-Channel</b>: Channel strip</td></tr>
+<tr><td width="50%" align="center"><a href="tools/manuals/screens/c_opto_2a_hero.png"><img src="tools/manuals/screens/c_opto_2a_hero.png" alt="C-Opto 2A"></a><br><b>C-Opto 2A</b>: Optical leveling amplifier</td><td width="50%" align="center"><a href="tools/manuals/screens/c_fet_76_hero.png"><img src="tools/manuals/screens/c_fet_76_hero.png" alt="C-FET 76"></a><br><b>C-FET 76</b>: FET limiting amplifier</td></tr>
+<tr><td width="50%" align="center"><a href="tools/manuals/screens/b_max2_hero.png"><img src="tools/manuals/screens/b_max2_hero.png" alt="B-Max2"></a><br><b>B-Max2</b>: Mastering peak maximizer</td><td width="50%" align="center"><a href="tools/manuals/screens/s_space_hero.png"><img src="tools/manuals/screens/s_space_hero.png" alt="S-Space"></a><br><b>S-Space</b>: Delay and reverb console</td></tr>
+</table>
+
+### Aldebaran Audio
+
+Vocal tools: real-time and graphical pitch correction, key and tempo detection, choir and doubling.
+
+<table>
+<tr><td width="50%" align="center"><a href="tools/manuals/screens/vocalpitch_pro_hero.png"><img src="tools/manuals/screens/vocalpitch_pro_hero.png" alt="VocalPitch Pro"></a><br><b>VocalPitch Pro</b>: Graphical pitch and timing editor</td><td width="50%" align="center"><a href="tools/manuals/screens/chorale_hero.png"><img src="tools/manuals/screens/chorale_hero.png" alt="Chorale"></a><br><b>Chorale</b>: Choir effect with stage placement</td></tr>
+</table>
+
+### Nucleon Audio
+
+Mastering and character: the Exosphere mastering workstation and a record player emulator.
+
+<table>
+<tr><td width="50%" align="center"><a href="tools/manuals/screens/exosphere_hero.png"><img src="tools/manuals/screens/exosphere_hero.png" alt="Exosphere"></a><br><b>Exosphere</b>: Mastering workstation with 21 modules</td><td width="50%" align="center"><a href="tools/manuals/screens/shellac_hero.png"><img src="tools/manuals/screens/shellac_hero.png" alt="Shellac"></a><br><b>Shellac</b>: Record player emulator</td></tr>
+</table>
+
+### Folkvang Audio
+
+Vintage algorithmic reverb with 22 modes.
+
+<table>
+<tr><td width="100%" align="center"><a href="tools/manuals/screens/eraverb_hero.png"><img src="tools/manuals/screens/eraverb_hero.png" alt="EraVerb"></a><br><b>EraVerb</b>: Vintage algorithmic reverb, 22 modes</td></tr>
+</table>
+
+### Audio Crew
+
+Creative rhythm effects: a shaped multi-effect, tape-style half-speed and tape stops.
+
+<table>
+<tr><td width="50%" align="center"><a href="tools/manuals/screens/soundsculptor_hero.png"><img src="tools/manuals/screens/soundsculptor_hero.png" alt="SoundSculptor"></a><br><b>SoundSculptor</b>: Shaped multi-effect</td><td width="50%" align="center"><a href="tools/manuals/screens/powerdown_hero.png"><img src="tools/manuals/screens/powerdown_hero.png" alt="PowerDown"></a><br><b>PowerDown</b>: Tape stops and backspins</td></tr>
+</table>
+
 ## Suites
 
 | Suite | Screenshot | Plugin | Description |
@@ -65,60 +119,6 @@ Audio plugins (VST3 + CLAP) written in Rust with [nice-plug](https://codeberg.or
 | [**Audio Crew**](suites/audiocrew/README.md) | <a href="tools/manuals/screens/soundsculptor_hero.png"><img src="tools/manuals/screens/soundsculptor_hero.png" alt="SoundSculptor" width="360"></a> | [**SoundSculptor**](suites/audiocrew/plugins/soundsculptor) | Shaped multi-effect: twelve effects and two tools in a chain, moved by drawn waves and by the music, in up to three bands |
 |  | <a href="tools/manuals/screens/dragtime_hero.png"><img src="tools/manuals/screens/dragtime_hero.png" alt="DragTime" width="360"></a> | [**DragTime**](suites/audiocrew/plugins/dragtime) | Tape-style slowdown: half-speed, third-speed and slower, locked to the song |
 |  | <a href="tools/manuals/screens/powerdown_hero.png"><img src="tools/manuals/screens/powerdown_hero.png" alt="PowerDown" width="360"></a> | [**PowerDown**](suites/audiocrew/plugins/powerdown) | Tape stops, dives, stutters and backspins in time with the song |
-
-## Showcase
-
-Click a screenshot for the full size. Every plugin has a PDF user guide with a tour of its controls (see [Releases](https://github.com/CraftedAudio/VST_Craft/releases)).
-
-### FantasticPlugins
-
-Modern mixing tools in one flat style: EQ, compressor, limiter, multiband, de-esser, gate, reverb, distortion and delay.
-
-<table>
-<tr><td width="50%" align="center"><a href="tools/manuals/screens/contour_eq_showcase.png"><img src="tools/manuals/screens/contour_eq_showcase.png" alt="Contour EQ"></a><br><b>Contour EQ</b>: EQ with a live spectrum analyzer and per-band controls</td><td width="50%" align="center"><a href="tools/manuals/screens/kiln_hero.png"><img src="tools/manuals/screens/kiln_hero.png" alt="Kiln"></a><br><b>Kiln</b>: Multiband saturation and distortion</td></tr>
-</table>
-
-### Breakers Audio
-
-Hardware-style processors in six series: channel strips, compressors, EQs, tape, vocal tools and drum triggering.
-
-<table>
-<tr><td width="50%" align="center"><a href="tools/manuals/screens/v_tape_37_hero.png"><img src="tools/manuals/screens/v_tape_37_hero.png" alt="V-Tape 37"></a><br><b>V-Tape 37</b>: Tape machine</td><td width="50%" align="center"><a href="tools/manuals/screens/s_channel_hero.png"><img src="tools/manuals/screens/s_channel_hero.png" alt="S-Channel"></a><br><b>S-Channel</b>: Channel strip</td></tr>
-<tr><td width="50%" align="center"><a href="tools/manuals/screens/c_opto_2a_hero.png"><img src="tools/manuals/screens/c_opto_2a_hero.png" alt="C-Opto 2A"></a><br><b>C-Opto 2A</b>: Optical leveling amplifier</td><td width="50%" align="center"><a href="tools/manuals/screens/c_fet_76_hero.png"><img src="tools/manuals/screens/c_fet_76_hero.png" alt="C-FET 76"></a><br><b>C-FET 76</b>: FET limiting amplifier</td></tr>
-<tr><td width="50%" align="center"><a href="tools/manuals/screens/b_max2_hero.png"><img src="tools/manuals/screens/b_max2_hero.png" alt="B-Max2"></a><br><b>B-Max2</b>: Mastering peak maximizer</td><td width="50%" align="center"><a href="tools/manuals/screens/s_space_hero.png"><img src="tools/manuals/screens/s_space_hero.png" alt="S-Space"></a><br><b>S-Space</b>: Delay and reverb console</td></tr>
-</table>
-
-### Aldebaran Audio
-
-Vocal tools: real-time and graphical pitch correction, key and tempo detection, choir and doubling.
-
-<table>
-<tr><td width="50%" align="center"><a href="tools/manuals/screens/vocalpitch_pro_hero.png"><img src="tools/manuals/screens/vocalpitch_pro_hero.png" alt="VocalPitch Pro"></a><br><b>VocalPitch Pro</b>: Graphical pitch and timing editor</td><td width="50%" align="center"><a href="tools/manuals/screens/chorale_hero.png"><img src="tools/manuals/screens/chorale_hero.png" alt="Chorale"></a><br><b>Chorale</b>: Choir effect with stage placement</td></tr>
-</table>
-
-### Nucleon Audio
-
-Mastering and character: the Exosphere mastering workstation and a record player emulator.
-
-<table>
-<tr><td width="50%" align="center"><a href="tools/manuals/screens/exosphere_hero.png"><img src="tools/manuals/screens/exosphere_hero.png" alt="Exosphere"></a><br><b>Exosphere</b>: Mastering workstation with 21 modules</td><td width="50%" align="center"><a href="tools/manuals/screens/shellac_hero.png"><img src="tools/manuals/screens/shellac_hero.png" alt="Shellac"></a><br><b>Shellac</b>: Record player emulator</td></tr>
-</table>
-
-### Folkvang Audio
-
-Vintage algorithmic reverb with 22 modes.
-
-<table>
-<tr><td width="100%" align="center"><a href="tools/manuals/screens/eraverb_hero.png"><img src="tools/manuals/screens/eraverb_hero.png" alt="EraVerb"></a><br><b>EraVerb</b>: Vintage algorithmic reverb, 22 modes</td></tr>
-</table>
-
-### Audio Crew
-
-Creative rhythm effects: a shaped multi-effect, tape-style half-speed and tape stops.
-
-<table>
-<tr><td width="50%" align="center"><a href="tools/manuals/screens/soundsculptor_hero.png"><img src="tools/manuals/screens/soundsculptor_hero.png" alt="SoundSculptor"></a><br><b>SoundSculptor</b>: Shaped multi-effect</td><td width="50%" align="center"><a href="tools/manuals/screens/powerdown_hero.png"><img src="tools/manuals/screens/powerdown_hero.png" alt="PowerDown"></a><br><b>PowerDown</b>: Tape stops and backspins</td></tr>
-</table>
 
 ## Layout
 
