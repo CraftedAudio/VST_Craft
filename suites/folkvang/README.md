@@ -7,7 +7,7 @@ with `Folkvng`, and user files live in `Documents\Folkvang Audio`.
 
 | Screenshot | Plugin | Description |
 |---|---|---|
-| <a href="../../tools/manuals/screens/eraverb_hero.png"><img src="../../tools/manuals/screens/eraverb_hero.png" alt="EraVerb" width="240"></a> | **EraVerb** (`plugins/eraverb`) | Vintage algorithmic reverb, 22 modes: the halls, plates, rooms and gated sounds of the first digital reverbs, with their converters and modulation, or clean |
+| <a href="../../tools/manuals/screens/eraverb_hero.png"><img src="../../tools/manuals/screens/eraverb_hero.png" alt="EraVerb" width="360"></a> | **EraVerb** (`plugins/eraverb`) | Vintage algorithmic reverb, 22 modes: the halls, plates, rooms and gated sounds of the first digital reverbs, with their converters and modulation, or clean |
 
 ## Layout
 
