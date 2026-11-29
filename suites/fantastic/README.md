@@ -6,17 +6,17 @@ Suite identity: `crates/fantastic_kit` (vendor, CLAP prefix `com.fantasticplugin
 
 ## Plugins
 
-| Plugin | Status | Description |
-|---|---|---|
-| **Contour EQ** (`plugins/contour_eq`) | Phase 2 | 24-band dynamic parametric EQ with spectrum display, EQ Match and EQ Sketch |
-| **Taper** (`plugins/taper`) | Phase 1 | Compressor with 14 styles, analog character, side chain EQ and oversampling |
-| **Canopy** (`plugins/canopy`) | Phase 1 | Mastering limiter with 8 styles, true peak limiting, loudness metering and dither |
-| **Shush** (`plugins/shush`) | Phase 1 | De-esser with Single Vocal detection, split band processing and a trigger spectrum |
-| **Latch** (`plugins/latch`) | Phase 1 | Gate/expander with six styles (incl. upward expansion and ducking) and an expert side chain |
-| **Kiln** (`plugins/kiln`) | Phase 2 | Multiband distortion and saturation: 26 tube, tape, amp, transformer, saturation and FX styles, with drag-and-drop modulation |
-| **Cellar** (`plugins/cellar`) | Phase 1 | Algorithmic reverb with stepless room models, Decay Rate EQ, Post EQ and decay visualization |
-| **Terrace** (`plugins/terrace`) | Phase 1 | Multiband compressor/expander with up to 6 freely placed bands and Dynamic Phase processing |
-| **Refrain** (`plugins/refrain`) | Phase 1 | Stereo delay with 16 taps, five effects, six character filters in the feedback and drag-and-drop modulation |
+| Screenshot | Plugin | Status | Description |
+|---|---|---|---|
+| <a href="../../tools/manuals/screens/contour_eq_hero.png"><img src="../../tools/manuals/screens/contour_eq_hero.png" alt="Contour EQ" width="240"></a> | **Contour EQ** (`plugins/contour_eq`) | Phase 2 | 24-band dynamic parametric EQ with spectrum display, EQ Match and EQ Sketch |
+| <a href="../../tools/manuals/screens/taper_hero.png"><img src="../../tools/manuals/screens/taper_hero.png" alt="Taper" width="240"></a> | **Taper** (`plugins/taper`) | Phase 1 | Compressor with 14 styles, analog character, side chain EQ and oversampling |
+| <a href="../../tools/manuals/screens/canopy_hero.png"><img src="../../tools/manuals/screens/canopy_hero.png" alt="Canopy" width="240"></a> | **Canopy** (`plugins/canopy`) | Phase 1 | Mastering limiter with 8 styles, true peak limiting, loudness metering and dither |
+| <a href="../../tools/manuals/screens/shush_hero.png"><img src="../../tools/manuals/screens/shush_hero.png" alt="Shush" width="240"></a> | **Shush** (`plugins/shush`) | Phase 1 | De-esser with Single Vocal detection, split band processing and a trigger spectrum |
+| <a href="../../tools/manuals/screens/latch_hero.png"><img src="../../tools/manuals/screens/latch_hero.png" alt="Latch" width="240"></a> | **Latch** (`plugins/latch`) | Phase 1 | Gate/expander with six styles (incl. upward expansion and ducking) and an expert side chain |
+| <a href="../../tools/manuals/screens/kiln_hero.png"><img src="../../tools/manuals/screens/kiln_hero.png" alt="Kiln" width="240"></a> | **Kiln** (`plugins/kiln`) | Phase 2 | Multiband distortion and saturation: 26 tube, tape, amp, transformer, saturation and FX styles, with drag-and-drop modulation |
+| <a href="../../tools/manuals/screens/cellar_hero.png"><img src="../../tools/manuals/screens/cellar_hero.png" alt="Cellar" width="240"></a> | **Cellar** (`plugins/cellar`) | Phase 1 | Algorithmic reverb with stepless room models, Decay Rate EQ, Post EQ and decay visualization |
+| <a href="../../tools/manuals/screens/terrace_hero.png"><img src="../../tools/manuals/screens/terrace_hero.png" alt="Terrace" width="240"></a> | **Terrace** (`plugins/terrace`) | Phase 1 | Multiband compressor/expander with up to 6 freely placed bands and Dynamic Phase processing |
+| <a href="../../tools/manuals/screens/refrain_hero.png"><img src="../../tools/manuals/screens/refrain_hero.png" alt="Refrain" width="240"></a> | **Refrain** (`plugins/refrain`) | Phase 1 | Stereo delay with 16 taps, five effects, six character filters in the feedback and drag-and-drop modulation |
 
 Bundle the whole suite with `cargo xtask bundle-suite fantastic --release`.
 

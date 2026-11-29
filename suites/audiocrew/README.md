@@ -3,6 +3,14 @@
 Creative and modulation effects. CLAP IDs start with `com.audiocrew`, VST3 class IDs with
 `AudioCrw`, and user files live in `Documents\Audio Crew`.
 
+## Plugins
+
+| Screenshot | Plugin | Description |
+|---|---|---|
+| <a href="../../tools/manuals/screens/soundsculptor_hero.png"><img src="../../tools/manuals/screens/soundsculptor_hero.png" alt="SoundSculptor" width="240"></a> | **SoundSculptor** (`plugins/soundsculptor`) | Shaped multi-effect: twelve effects and two tools in a chain, moved by drawn waves and by the music, in up to three bands |
+| <a href="../../tools/manuals/screens/dragtime_hero.png"><img src="../../tools/manuals/screens/dragtime_hero.png" alt="DragTime" width="240"></a> | **DragTime** (`plugins/dragtime`) | Tape-style slowdown: half-speed, third-speed and slower, locked to the song |
+| <a href="../../tools/manuals/screens/powerdown_hero.png"><img src="../../tools/manuals/screens/powerdown_hero.png" alt="PowerDown" width="240"></a> | **PowerDown** (`plugins/powerdown`) | Tape stops, dives, stutters and backspins in time with the song |
+
 ## Layout
 
 - `crates/audiocrew_kit`: suite identity, the navy theme with an accent per module

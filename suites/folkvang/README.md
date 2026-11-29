@@ -3,6 +3,12 @@
 Reverbs and other space and time effects. CLAP IDs start with `com.folkvangaudio`, VST3 class IDs
 with `Folkvng`, and user files live in `Documents\Folkvang Audio`.
 
+## Plugins
+
+| Screenshot | Plugin | Description |
+|---|---|---|
+| <a href="../../tools/manuals/screens/eraverb_hero.png"><img src="../../tools/manuals/screens/eraverb_hero.png" alt="EraVerb" width="240"></a> | **EraVerb** (`plugins/eraverb`) | Vintage algorithmic reverb, 22 modes: the halls, plates, rooms and gated sounds of the first digital reverbs, with their converters and modulation, or clean |
+
 ## Layout
 
 - `crates/folkvang_kit`: suite identity, run-time themes (`theme::Palette`: an Era palette per era,

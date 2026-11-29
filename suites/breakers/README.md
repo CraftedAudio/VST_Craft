@@ -16,20 +16,22 @@ The suite is organized in product lines. Each plugin declares its series (`pub c
 
 The everyday studio tools. Faceplates carry the `BREAKERS CORE SERIES` badge.
 
-| Plugin | Description |
-|---|---|
-| **B-Delay** (`plugins/b_delay`) | Hybrid delay: tape-style time changes, modulation, ping pong, feedback filters, LoFi, analog character |
-| **B-Reverb** (`plugins/b_reverb`) | Algorithmic FIR reverb: synthesized impulse responses with shaped envelopes, time filters, echoes, dynamics, modulation |
-| **B-Comp** (`plugins/b_comp`) | Compressor: Punch, tempo-synced release, auto makeup, parallel mix, analog character, limiter, VU meter |
-| **B-DeBreath** (`plugins/b_debreath`) | Breath remover: automatic breath detection with look-ahead fades, voice and breath paths, room tone |
-| **B-Harmony** (`plugins/b_harmony`) | Eight-voice vocal harmonizer: graph harmonies, MIDI and generated chords in key, per-voice formant, delay, filter and pan, nine modulators |
-| **B-Max2** (`plugins/b_max2`) | Mastering peak maximizer: look-ahead brickwall limiter with automatic release, dither and noise shaping |
-| **B-Max3** (`plugins/b_max3`) | Five-band mastering peak maximizer: linear-phase bands under one central limiter, per band Gain/Priority/Release, Separation, profiles, dither and noise shaping |
-| **B-Pitch** (`plugins/b_pitch`) | Graphical pitch correction: scans the track as it plays, cuts it into notes, piano-roll editing with eight tools, per-note Speed/Note Transition/Ratio, natural and synthetic vibrato, microtonal scales, MIDI export |
-| **B-Pitch RT** (`plugins/b_pitch_rt`) | Real-time pitch correction: Speed and Note Transition, Tolerance, Vibrato, Correction %, the keyboard's five note rules and range, reference tone or MIDI target pitch, zero latency (or Low / High Quality), MIDI Learn |
-| **B-Stereo** (`plugins/b_stereo`) | Stereo image processor: width, asymmetry, rotation and a phase-compensated bass shuffler, with M/S input, polarity and swap correction |
-| **B-Fader** (`plugins/b_fader`) | Automatic vocal gain rider: rides the vocal toward a target within a range, follows the music via side chain, Live mode with Spill, writes/reads its fader as automation |
-| **B-LUFS** (`plugins/b_lufs`) | Loudness meter: momentary, short term, long term by three methods (EBU, LM1, dialog), loudness range, true peak, warnings and counters, history graph, real-time and off-line CSV logs, mono to 5.1 |
+| Screenshot | Plugin | Description |
+|---|---|---|
+| <a href="../../tools/manuals/screens/b_delay_hero.png"><img src="../../tools/manuals/screens/b_delay_hero.png" alt="B-Delay" width="240"></a> | **B-Delay** (`plugins/b_delay`) | Hybrid delay: tape-style time changes, modulation, ping pong, feedback filters, LoFi, analog character |
+| <a href="../../tools/manuals/screens/b_reverb.png"><img src="../../tools/manuals/screens/b_reverb.png" alt="B-Reverb" width="240"></a> | **B-Reverb** (`plugins/b_reverb`) | Algorithmic FIR reverb: synthesized impulse responses with shaped envelopes, time filters, echoes, dynamics, modulation |
+| <a href="../../tools/manuals/screens/b_comp_hero.png"><img src="../../tools/manuals/screens/b_comp_hero.png" alt="B-Comp" width="240"></a> | **B-Comp** (`plugins/b_comp`) | Compressor: Punch, tempo-synced release, auto makeup, parallel mix, analog character, limiter, VU meter |
+| <a href="../../tools/manuals/screens/b_debreath.png"><img src="../../tools/manuals/screens/b_debreath.png" alt="B-DeBreath" width="240"></a> | **B-DeBreath** (`plugins/b_debreath`) | Breath remover: automatic breath detection with look-ahead fades, voice and breath paths, room tone |
+| <a href="../../tools/manuals/screens/b_harmony_hero.png"><img src="../../tools/manuals/screens/b_harmony_hero.png" alt="B-Harmony" width="240"></a> | **B-Harmony** (`plugins/b_harmony`) | Eight-voice vocal harmonizer: graph harmonies, MIDI and generated chords in key, per-voice formant, delay, filter and pan, nine modulators |
+| <a href="../../tools/manuals/screens/b_max2_hero.png"><img src="../../tools/manuals/screens/b_max2_hero.png" alt="B-Max2" width="240"></a> | **B-Max2** (`plugins/b_max2`) | Mastering peak maximizer: look-ahead brickwall limiter with automatic release, dither and noise shaping |
+| <a href="../../tools/manuals/screens/b_max3_hero.png"><img src="../../tools/manuals/screens/b_max3_hero.png" alt="B-Max3" width="240"></a> | **B-Max3** (`plugins/b_max3`) | Five-band mastering peak maximizer: linear-phase bands under one central limiter, per band Gain/Priority/Release, Separation, profiles, dither and noise shaping |
+| <a href="../../tools/manuals/screens/b_pitch_hero.png"><img src="../../tools/manuals/screens/b_pitch_hero.png" alt="B-Pitch" width="240"></a> | **B-Pitch** (`plugins/b_pitch`) | Graphical pitch correction: scans the track as it plays, cuts it into notes, piano-roll editing with eight tools, per-note Speed/Note Transition/Ratio, natural and synthetic vibrato, microtonal scales, MIDI export |
+| <a href="../../tools/manuals/screens/b_pitch_rt_hero.png"><img src="../../tools/manuals/screens/b_pitch_rt_hero.png" alt="B-Pitch RT" width="240"></a> | **B-Pitch RT** (`plugins/b_pitch_rt`) | Real-time pitch correction: Speed and Note Transition, Tolerance, Vibrato, Correction %, the keyboard's five note rules and range, reference tone or MIDI target pitch, zero latency (or Low / High Quality), MIDI Learn |
+| <a href="../../tools/manuals/screens/b_stereo_hero.png"><img src="../../tools/manuals/screens/b_stereo_hero.png" alt="B-Stereo" width="240"></a> | **B-Stereo** (`plugins/b_stereo`) | Stereo image processor: width, asymmetry, rotation and a phase-compensated bass shuffler, with M/S input, polarity and swap correction |
+| <a href="../../tools/manuals/screens/b_fader_hero.png"><img src="../../tools/manuals/screens/b_fader_hero.png" alt="B-Fader" width="240"></a> | **B-Fader** (`plugins/b_fader`) | Automatic vocal gain rider: rides the vocal toward a target within a range, follows the music via side chain, Live mode with Spill, writes/reads its fader as automation |
+| <a href="../../tools/manuals/screens/b_lufs_main.png"><img src="../../tools/manuals/screens/b_lufs_main.png" alt="B-LUFS" width="240"></a> | **B-LUFS** (`plugins/b_lufs`) | Loudness meter: momentary, short term, long term by three methods (EBU, LM1, dialog), loudness range, true peak, warnings and counters, history graph, real-time and off-line CSV logs, mono to 5.1 |
+| <a href="../../tools/manuals/screens/b_bender_hero.png"><img src="../../tools/manuals/screens/b_bender_hero.png" alt="B-Bender" width="240"></a> | **B-Bender** (`plugins/b_bender`) | Voice pitch and formant shifter: bends a voice's notes and character in real time, with modulation |
+| <a href="../../tools/manuals/screens/b_double_hero.png"><img src="../../tools/manuals/screens/b_double_hero.png" alt="B-Double" width="240"></a> | **B-Double** (`plugins/b_double`) | Six-voice detuner: one take becomes two, four or six voices, detuned, delayed and spread across the stereo field |
 
 The processing and panels are original designs. In debug builds all of them take `FP_TEST_SIGNAL=1` to feed the standalone a test signal.
 
@@ -182,13 +184,13 @@ The two vocal tuners share the tuning engine with the Aldebaran Audio plugins (`
 
 Models of classic studio compressors. Faceplates carry the `BREAKERS CLASSICS SERIES` badge. Shared DSP is in `crates/breakers_dsp` (opto cell, FET compressor, hum and amplifier color); shared UI in `breakers_kit::classic` (In/GR/Out VU meter with 0 VU = -18 dBFS, mains switch). All three have one detector for both channels, an Analog switch (50 Hz / 60 Hz hum and noise, or Off) and an In/GR/Out VU meter.
 
-| Plugin | Description |
-|---|---|
-| **C-Opto 2A** (`plugins/c_opto_2a`) | Tube opto compressor/limiter |
-| **C-Opto 3A** (`plugins/c_opto_3a`) | Solid-state opto compressor/limiter |
-| **C-FET 76** (`plugins/c_fet_76`) | FET compressor/limiter with two revisions and All mode |
-| **C-Strip 4000E** (`plugins/c_strip_4000e`) | Large-format console channel strip: filters, four-band EQ, compressor/limiter, expander/gate |
-| **C-Bus 4000G** (`plugins/c_bus_4000g`) | Console master bus compressor (G series) with external side chain and autofade |
+| Screenshot | Plugin | Description |
+|---|---|---|
+| <a href="../../tools/manuals/screens/c_opto_2a_hero.png"><img src="../../tools/manuals/screens/c_opto_2a_hero.png" alt="C-Opto 2A" width="240"></a> | **C-Opto 2A** (`plugins/c_opto_2a`) | Tube opto compressor/limiter |
+| <a href="../../tools/manuals/screens/c_opto_3a_hero.png"><img src="../../tools/manuals/screens/c_opto_3a_hero.png" alt="C-Opto 3A" width="240"></a> | **C-Opto 3A** (`plugins/c_opto_3a`) | Solid-state opto compressor/limiter |
+| <a href="../../tools/manuals/screens/c_fet_76_hero.png"><img src="../../tools/manuals/screens/c_fet_76_hero.png" alt="C-FET 76" width="240"></a> | **C-FET 76** (`plugins/c_fet_76`) | FET compressor/limiter with two revisions and All mode |
+| <a href="../../tools/manuals/screens/c_strip_4000e_hero.png"><img src="../../tools/manuals/screens/c_strip_4000e_hero.png" alt="C-Strip 4000E" width="240"></a> | **C-Strip 4000E** (`plugins/c_strip_4000e`) | Large-format console channel strip: filters, four-band EQ, compressor/limiter, expander/gate |
+| <a href="../../tools/manuals/screens/c_bus_4000g.png"><img src="../../tools/manuals/screens/c_bus_4000g.png" alt="C-Bus 4000G" width="240"></a> | **C-Bus 4000G** (`plugins/c_bus_4000g`) | Console master bus compressor (G series) with external side chain and autofade |
 
 #### C-Opto 2A and C-Opto 3A
 
@@ -226,11 +228,14 @@ Models of classic studio compressors. Faceplates carry the `BREAKERS CLASSICS SE
 
 Tube-era gear. Faceplates carry the `BREAKERS VINTAGE SERIES` badge. The models live in `crates/breakers_dsp` (`tape`, `varimu`, `passive`).
 
-| Plugin | Description |
-|---|---|
-| **V-Tape 15** (`plugins/v_tape_15`) | Tube quarter-inch tape machine with tape delay |
-| **V-Mu 670** (`plugins/v_mu_670`) | Stereo variable-mu tube limiter |
-| **V-PEQ 1A** (`plugins/v_peq_1a`) | Passive tube program equalizer |
+| Screenshot | Plugin | Description |
+|---|---|---|
+| <a href="../../tools/manuals/screens/v_tape_15_hero.png"><img src="../../tools/manuals/screens/v_tape_15_hero.png" alt="V-Tape 15" width="240"></a> | **V-Tape 15** (`plugins/v_tape_15`) | Tube quarter-inch tape machine with tape delay |
+| <a href="../../tools/manuals/screens/v_mu_670_hero.png"><img src="../../tools/manuals/screens/v_mu_670_hero.png" alt="V-Mu 670" width="240"></a> | **V-Mu 670** (`plugins/v_mu_670`) | Stereo variable-mu tube limiter |
+| <a href="../../tools/manuals/screens/v_peq_1a_hero.png"><img src="../../tools/manuals/screens/v_peq_1a_hero.png" alt="V-PEQ 1A" width="240"></a> | **V-PEQ 1A** (`plugins/v_peq_1a`) | Passive tube program equalizer |
+| <a href="../../tools/manuals/screens/v_tape_37_hero.png"><img src="../../tools/manuals/screens/v_tape_37_hero.png" alt="V-Tape 37" width="240"></a> | **V-Tape 37** (`plugins/v_tape_37`) | Four-track one-inch tube tape machine: tape color and compression, wow and flutter, tape delay |
+| <a href="../../tools/manuals/screens/v_adt_66_hero.png"><img src="../../tools/manuals/screens/v_adt_66_hero.png" alt="V-ADT 66" width="240"></a> | **V-ADT 66** (`plugins/v_adt_66`) | Tape double tracker: two tape machines for a second-performance double, plus tape flanging and phasing |
+| <a href="../../tools/manuals/screens/v_master_410_hero.png"><img src="../../tools/manuals/screens/v_master_410_hero.png" alt="V-Master 410" width="240"></a> | **V-Master 410** (`plugins/v_master_410`) | Mastering transfer console: tape equalization, a stepped equalizer, a diode limiter, a spreader and a meter bridge |
 
 #### V-Tape 15
 
@@ -256,11 +261,11 @@ Tube-era gear. Faceplates carry the `BREAKERS VINTAGE SERIES` badge. The models 
 
 Smooth, modern-classic channel processing. Faceplates are ivory with navy display wells and carry the `BREAKERS FLORENCE SERIES` badge; the gate is lapis blue and the compressor terracotta throughout. The processing is in `crates/breakers_dsp/src/florence.rs`, the shared panel parts (wells, bar meters, level handles, value boxes, step buttons) in `breakers_kit::florence`.
 
-| Plugin | Description |
-|---|---|
-| **F-Vox** (`plugins/f_vox`) | Vocal dynamics in three controls: gate, compressor with automatic makeup, output limiter |
-| **F-Channel** (`plugins/f_channel`) | Channel strip: four-band EQ with analyzer, gate/expander and compressor with side chains, clip guard, fader, rotation |
-| **F-Comp** (`plugins/f_comp`) | Program compressor/expander: five controls, ARC, Electro/Opto, Warm/Smooth, mix, trim, output limiter |
+| Screenshot | Plugin | Description |
+|---|---|---|
+| <a href="../../tools/manuals/screens/f_vox_hero.png"><img src="../../tools/manuals/screens/f_vox_hero.png" alt="F-Vox" width="240"></a> | **F-Vox** (`plugins/f_vox`) | Vocal dynamics in three controls: gate, compressor with automatic makeup, output limiter |
+| <a href="../../tools/manuals/screens/f_channel_hero.png"><img src="../../tools/manuals/screens/f_channel_hero.png" alt="F-Channel" width="240"></a> | **F-Channel** (`plugins/f_channel`) | Channel strip: four-band EQ with analyzer, gate/expander and compressor with side chains, clip guard, fader, rotation |
+| <a href="../../tools/manuals/screens/f_comp_hero.png"><img src="../../tools/manuals/screens/f_comp_hero.png" alt="F-Comp" width="240"></a> | **F-Comp** (`plugins/f_comp`) | Program compressor/expander: five controls, ARC, Electro/Opto, Warm/Smooth, mix, trim, output limiter |
 
 #### F-Comp
 
@@ -288,13 +293,14 @@ Smooth, modern-classic channel processing. Faceplates are ivory with navy displa
 
 Engineer-style tools for mixing sessions, badge `BREAKERS SESSION SERIES`. Unlike Florence, each Session plugin has its own look. DSP in `crates/breakers_dsp/src/session.rs` (S-Channel), `vocals.rs` (S-Vocals), `tame.rs` (S-Tame), `space.rs` (S-Space) and `bigvocal.rs` (S-BigVocal), panel parts (strips, amber-lit buttons, linked knobs and faders, LED columns, filter icons) in `breakers_kit::session`.
 
-| Plugin | Description |
-|---|---|
-| **S-Channel** (`plugins/s_channel`) | All-in-one channel strip: Pre, Gate, DS, EQ and Comp modules in any order, each in ST/DUO/MS, and a master section |
-| **S-Vocals** (`plugins/s_vocals`) | Vocal chain on six faders (Bass, Treble, Compress, Reverb, Delay, Pitch), each with three colors and clear |
-| **S-Tame** (`plugins/s_tame`) | Vocal smoother: dynamic De-Box, De-Harsh and De-Ess bands in series |
-| **S-Space** (`plugins/s_space`) | Delay and reverb console: Tape, Throw, Slap and Crowd delays routed into Plate, Room, Hall and Space reverbs |
-| **S-BigVocal** (`plugins/s_bigvocal`) | Vocal channel on a few knobs: LoCut/HiCut/MidDip, 6 kHz de-esser, one-knob compressor, Lows/Presence/Air, Focus band, tube and solid-state saturation, Mix |
+| Screenshot | Plugin | Description |
+|---|---|---|
+| <a href="../../tools/manuals/screens/s_channel_hero.png"><img src="../../tools/manuals/screens/s_channel_hero.png" alt="S-Channel" width="240"></a> | **S-Channel** (`plugins/s_channel`) | All-in-one channel strip: Pre, Gate, DS, EQ and Comp modules in any order, each in ST/DUO/MS, and a master section |
+| <a href="../../tools/manuals/screens/s_vocals_hero.png"><img src="../../tools/manuals/screens/s_vocals_hero.png" alt="S-Vocals" width="240"></a> | **S-Vocals** (`plugins/s_vocals`) | Vocal chain on six faders (Bass, Treble, Compress, Reverb, Delay, Pitch), each with three colors and clear |
+| <a href="../../tools/manuals/screens/s_tame_hero.png"><img src="../../tools/manuals/screens/s_tame_hero.png" alt="S-Tame" width="240"></a> | **S-Tame** (`plugins/s_tame`) | Vocal smoother: dynamic De-Box, De-Harsh and De-Ess bands in series |
+| <a href="../../tools/manuals/screens/s_space_hero.png"><img src="../../tools/manuals/screens/s_space_hero.png" alt="S-Space" width="240"></a> | **S-Space** (`plugins/s_space`) | Delay and reverb console: Tape, Throw, Slap and Crowd delays routed into Plate, Room, Hall and Space reverbs |
+| <a href="../../tools/manuals/screens/s_bigvocal_hero.png"><img src="../../tools/manuals/screens/s_bigvocal_hero.png" alt="S-BigVocal" width="240"></a> | **S-BigVocal** (`plugins/s_bigvocal`) | Vocal channel on a few knobs: LoCut/HiCut/MidDip, 6 kHz de-esser, one-knob compressor, Lows/Presence/Air, Focus band, tube and solid-state saturation, Mix |
+| <a href="../../tools/manuals/screens/s_stack_main.png"><img src="../../tools/manuals/screens/s_stack_main.png" alt="S-Stack" width="240"></a> | **S-Stack** (`plugins/s_stack`) | Vocal alignment: puts doubles, harmonies and backing vocals in time and in tune with their lead |
 
 #### S-Channel
 
@@ -371,11 +377,11 @@ Rough effort: a floating-window CLAP host, a few weeks. VST3 with an embedded ed
 
 Boutique tools, each with its own panel. Faceplates carry the `BREAKERS GUILD SERIES` badge.
 
-| Plugin | Description |
-|---|---|
-| **G-Tube2** (`plugins/g_tube2`) | Dual-stage tube saturator: even-harmonic Beauty and odd-harmonic Beast stages, transformer, bass relief, tone shelves, THD meter, up to 8x oversampling |
-| **G-TubeMini** (`plugins/g_tubemini`) | One-knob triode drive with a cathode follower and transformer |
-| **G-DrumTrigger** (`plugins/g_drumtrigger`) | Drum replacement and reinforcement: eight sample slots per track, bleed suppression from the other drum tracks, a transient-driven gate, MIDI in/out and MIDI capture |
+| Screenshot | Plugin | Description |
+|---|---|---|
+| <a href="../../tools/manuals/screens/g_tube2_hero.png"><img src="../../tools/manuals/screens/g_tube2_hero.png" alt="G-Tube2" width="240"></a> | **G-Tube2** (`plugins/g_tube2`) | Dual-stage tube saturator: even-harmonic Beauty and odd-harmonic Beast stages, transformer, bass relief, tone shelves, THD meter, up to 8x oversampling |
+| <a href="../../tools/manuals/screens/g_tubemini_hero.png"><img src="../../tools/manuals/screens/g_tubemini_hero.png" alt="G-TubeMini" width="240"></a> | **G-TubeMini** (`plugins/g_tubemini`) | One-knob triode drive with a cathode follower and transformer |
+| <a href="../../tools/manuals/screens/g_drumtrigger_main.png"><img src="../../tools/manuals/screens/g_drumtrigger_main.png" alt="G-DrumTrigger" width="240"></a> | **G-DrumTrigger** (`plugins/g_drumtrigger`) | Drum replacement and reinforcement: eight sample slots per track, bleed suppression from the other drum tracks, a transient-driven gate, MIDI in/out and MIDI capture |
 
 #### G-DrumTrigger
 

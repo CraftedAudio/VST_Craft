@@ -8,10 +8,10 @@ Mastering tools in a dark, analyzer-centered style: large spectrum displays, cya
 
 ## Plugins
 
-| Plugin | Description |
-|---|---|
-| **Exosphere** (`plugins/exosphere`) | Mastering suite: a reorderable chain of up to 21 modules, an assistant (Navigator), reference tracks, codec preview, dither and full metering |
-| **Shellac** (`plugins/shellac`) | Record player emulator: decade, RPM, spindown, lo-fi sampler, wear, mechanical and electrical noise, dust, scratches and warp |
+| Screenshot | Plugin | Description |
+|---|---|---|
+| <a href="../../tools/manuals/screens/exosphere_hero.png"><img src="../../tools/manuals/screens/exosphere_hero.png" alt="Exosphere" width="240"></a> | **Exosphere** (`plugins/exosphere`) | Mastering suite: a reorderable chain of up to 21 modules, an assistant (Navigator), reference tracks, codec preview, dither and full metering |
+| <a href="../../tools/manuals/screens/shellac_hero.png"><img src="../../tools/manuals/screens/shellac_hero.png" alt="Shellac" width="240"></a> | **Shellac** (`plugins/shellac`) | Record player emulator: decade, RPM, spindown, lo-fi sampler, wear, mechanical and electrical noise, dust, scratches and warp |
 
 The processing and panels are original designs. In debug builds, `FP_TEST_SIGNAL=1` feeds the standalone a test signal and `FP_ALL_MODULES=1` starts it with every module in the chain, and `FP_PRESET="<factory preset name>"` with that chain loaded. The user guide is `Manuals/Nucleon Audio/Exosphere User Guide.pdf` (source: `tools/manuals/content/nucleon/exosphere.py`).
 

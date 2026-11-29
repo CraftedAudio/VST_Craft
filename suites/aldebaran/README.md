@@ -3,6 +3,16 @@
 Vocal pitch correction, key detection and vocal effects. CLAP IDs start with `com.aldebaranaudio`, VST3 class IDs with `Aldebrn`,
 and user files live in `Documents\Aldebaran Audio`.
 
+## Plugins
+
+| Screenshot | Plugin | Description |
+|---|---|---|
+| <a href="../../tools/manuals/screens/vocalpitch_rt_hero.png"><img src="../../tools/manuals/screens/vocalpitch_rt_hero.png" alt="VocalPitch RT" width="240"></a> | **VocalPitch RT** (`plugins/vocalpitch_rt`) | Real-time pitch correction for voices and solo instruments, from natural tuning to the hard-tuned sound, with zero latency available |
+| <a href="../../tools/manuals/screens/vocalpitch_pro_hero.png"><img src="../../tools/manuals/screens/vocalpitch_pro_hero.png" alt="VocalPitch Pro" width="240"></a> | **VocalPitch Pro** (`plugins/vocalpitch_pro`) | Graphical pitch and timing editor: real-time tuning to the key, note-by-note editing on a pitch graph, timing fixes, up to four harmonies |
+| <a href="../../tools/manuals/screens/keysense_hero.png"><img src="../../tools/manuals/screens/keysense_hero.png" alt="KeySense" width="240"></a> | **KeySense** (`plugins/keysense`) | Key, scale, reference tuning and tempo detection; sends the key to every Aldebaran tuner in the project |
+| <a href="../../tools/manuals/screens/chorale_hero.png"><img src="../../tools/manuals/screens/chorale_hero.png" alt="Chorale" width="240"></a> | **Chorale** (`plugins/chorale`) | Choir effect: one voice becomes 4 to 32 singers, each with its own pitch, timing, vibrato and voice, placed on a stage |
+| <a href="../../tools/manuals/screens/tandem_hero.png"><img src="../../tools/manuals/screens/tandem_hero.png" alt="Tandem" width="240"></a> | **Tandem** (`plugins/tandem`) | Vocal doubler: a second voice or a pair, with its own pitch, timing, vibrato and timbre, in unison or an octave away |
+
 ## Layout
 
 - `crates/aldebaran_kit`: suite identity, theme (the brand's navy and orange), the widget set, the
