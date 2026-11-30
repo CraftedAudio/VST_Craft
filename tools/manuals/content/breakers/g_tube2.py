@@ -60,7 +60,7 @@ MANUAL = {
                     ("Tube Type", "Type A, Type B", "The tube in the Beast stage, each with its own harmonic structure. **Type A** rounds off smoothly, with strong low-order harmonics that fall away quickly. **Type B** has a much harder knee: it stays cleaner at low settings, then breaks up with a brighter, denser spread of upper harmonics and a touch of even ones."),
                 ]),
                 ("p", ["Beauty feeds Beast. Both stages compress a little as they are driven (tube sag), so loud passages are held back slightly while quieter detail comes up. Each stage is level-matched at the reference level (-18 dBFS RMS), so turning a knob mostly changes the color; very quiet material can come up by a few dB at high settings, as it would through real tubes."]),
-                ("note", "Even with Beauty and Beast at 0, G-Tube2 adds a small amount of tube compression and harmonic distortion: that's the transformer. Switch the Transformer off to remove it completely."),
+                ("note", "Even with Beauty and Beast at 0, G-Tube2 is not fully clean: the transformer adds a touch of squash and harmonics. Switch the Transformer off to remove it completely."),
             ],
         },
         {
@@ -68,8 +68,8 @@ MANUAL = {
             "blocks": [
                 ("img", {"image": "g_tube2_hero.png", "crop": (0.0, 0.2, 0.17, 1.0), "width": 0.22, "max_height": 3.2}),
                 ("controls", [
-                    ("Sensitivity", "-12 to +12 dB", "The input gain, which sets how hard the tubes are driven. It is compensated at the end of the chain, so the output level stays about the same; only the amount of saturation changes. For best results, set it on the loudest section of the source (or its highest peak)."),
-                    ("Sensitivity light", "Off, green, yellow, red", "The level going into the tubes. **Off**: very low or no signal. **Green**: a safe, conservative level. **Yellow**: the ideal level. **Red**: a very hot signal. A hot level is not necessarily a problem; it may be just what you want, so experiment."),
+                    ("Sensitivity", "-12 to +12 dB", "The input gain, which sets how hard the tubes are driven. The output stage takes the same gain back off, so the level stays about the same and only the saturation changes. For best results, set it on the loudest section of the source (or its highest peak)."),
+                    ("Sensitivity light", "Off, green, yellow, red", "The level going into the tubes. **Off**: little or no signal. **Green**: a comfortable level with headroom to spare. **Yellow**: the sweet spot. **Red**: driven hard. Red isn't wrong; if it sounds good, keep it."),
                     ("Bass Relief", "0-100", "How much bass is kept out of the tube engine, with a 350 Hz shelf (up to 18 dB at 100). The lows are restored at the end of the chain with the exact opposite shelf, so they keep their level but are distorted less. The bass can sound more articulate, and at times even stronger."),
                     ("Transformer", "On, Off", "The transformer adds a small amount of saturation and harmonic distortion: a gentle squeeze of peaks, a slight even-order bend and core saturation of the deep lows. It's an important part of the G-Tube2 sound, but switch it off for a cleaner, less colored result."),
                 ]),

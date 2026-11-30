@@ -71,7 +71,7 @@ jobs:
 
   guides:
     needs: check
-    # The guides use Windows fonts (Segoe UI, Consolas, Bahnschrift)
+    # The guides use the open-licensed fonts in tools/manuals/fonts
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

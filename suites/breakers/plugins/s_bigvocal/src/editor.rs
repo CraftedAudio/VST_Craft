@@ -548,16 +548,16 @@ impl SBigVocalEditor {
             ui.allocate_rect(Rect::from_center_size(c - vec2(0.0, panel.len(12.0)), vec2(panel.len(110.0), panel.len(80.0))), Sense::hover()).on_hover_text(tip);
         }
 
-        // The sensitivity bulb on top of the bridge: off (too low), green (good), yellow (optimal),
-        // red (very hot)
+        // The sensitivity bulb on top of the bridge: dark when the level is low, then green, yellow
+        // (the sweet spot) and red (hot)
         let (color, level, state) = if self.sens >= -3.0 {
-            (Color32::from_rgb(255, 60, 40), 1.0, "very hot")
+            (Color32::from_rgb(255, 60, 40), 1.0, "hot")
         } else if self.sens >= -10.0 {
-            (Color32::from_rgb(255, 214, 60), 1.0, "optimal")
+            (Color32::from_rgb(255, 214, 60), 1.0, "sweet spot")
         } else if self.sens >= -20.0 {
-            (Color32::from_rgb(110, 230, 90), 1.0, "good")
+            (Color32::from_rgb(110, 230, 90), 1.0, "green")
         } else {
-            (Color32::from_rgb(110, 230, 90), 0.0, "too low")
+            (Color32::from_rgb(110, 230, 90), 0.0, "low")
         };
         let bc = panel.pos(450.0, 82.0);
         painter.rect_filled(Rect::from_center_size(bc + vec2(0.0, panel.len(22.0)), vec2(panel.len(12.0), panel.len(26.0))), CornerRadius::same(2), BRASS_DARK);

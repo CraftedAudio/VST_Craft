@@ -7,8 +7,8 @@ MANUAL = {
     "tagline": "One tube, two knobs: from a little life to a ragged tube amp.",
     "toolbar_crop": (0, 0, 0.8, 0.075),
     "welcome": [
-        "Thank you for choosing G-TubeMini. It is a simple tube saturator: with a switch and two knobs it gives you a warm, authentic tube sound that ranges from subtle to aggressive.",
-        "There's not much you need to know to get a good tube sound from it. This guide explains its few controls and some ways to use them.",
+        "Thank you for choosing G-TubeMini. It is a simple tube saturator: with a switch and two knobs it covers everything from a gentle warmth to heavy tube grit.",
+        "It takes seconds to learn. This guide covers its few controls and some ways to use them.",
     ],
     "intro": [
         "G-TubeMini runs your signal through one tube stage, a triode biased off center. At low settings it adds mostly even harmonics, which make a sound warmer and fuller. As the drive goes up the tube compresses, its harmonics grow, and at the top of the knob odd harmonics join in for a ragged, distorted tube-amp sound. A transformer after the tube adds a little extra color.",
@@ -43,7 +43,7 @@ MANUAL = {
             "title": "The Controls",
             "blocks": [
                 ("controls", [
-                    ("Sensitivity", "Soft, Normal, High", "A three-position switch for the input gain (-6, 0 or +6 dB), which changes how hard the tube is driven. It is compensated at the end of the chain, so the output level stays the same and only the saturation changes. For best results, choose it on the loudest section of the source (or its highest peak)."),
+                    ("Sensitivity", "Soft, Normal, High", "A three-position switch for the input gain (-6, 0 or +6 dB), which changes how hard the tube is driven. The output stage takes the same gain back off, so the level stays the same and only the saturation changes. For best results, choose it on the loudest section of the source (or its highest peak)."),
                     ("Sensitivity light", "Display", "Shows the level going into the tube: the brighter it is, the higher the level."),
                     ("Drive", "0-10", "The amount of tube saturation. Even with Drive at its minimum, G-TubeMini adds a small amount of harmonic distortion: the tube is always in circuit. Bypass the plugin if you don't want any of this effect. Low settings add mostly even harmonics; toward 10 the tube compresses harder and odd harmonics join in, up to a ragged tube-amp distortion."),
                     ("Drive light", "Display", "Shows the amount of saturation, which depends on both the Drive setting and the signal coming in. The more the tube saturates, the brighter it glows."),

@@ -47,7 +47,7 @@ pub static FACTORY: &[FactoryPreset] = &[
     },
     FactoryPreset {
         folder: "Mastering",
-        name: "Loud and Proud",
+        name: "Dense and Forward",
         description: "The hard Limit knee at full mix: dense and forward (transients still poke through)",
         values: values!("lim_on" => B(true), "lim_type" => E("Limit"), "sc_on" => B(true); "lim_rec" => F(2.0), "lim_ratio" => F(70.0), "lim_makeup" => F(1.0), "sc_hp_on" => B(true), "sc_hp" => F(100.0)),
     },

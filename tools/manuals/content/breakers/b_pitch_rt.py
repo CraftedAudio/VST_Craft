@@ -89,7 +89,7 @@ MANUAL = {
                 ("controls", [
                     ("Target", "", "The note the voice is being tuned to, and below it the note being sung with its distance in cents."),
                     ("Cents and meter", "-100 to +100 cents", "How far the voice is being moved right now: if the voice is 40 cents above A, the meter shows -40 at Correction 100 %, and -20 at 50 %."),
-                    ("Correction", "On / Off", "Turns all correction on or off. The target is still found and shown. Default on."),
+                    ("Correction", "On / Off", "Off bypasses the pitch shift; the plugin still detects and displays the target note. Default on."),
                     ("Correction %", "1 to 100 %", "How much of the correction is applied. Default 100 %."),
                     ("Formant", "Corrected / Non-Corrected", "Corrected keeps the voice's resonances in place as its pitch moves, so it keeps its character. Non-corrected shifts them with the pitch, like a tape running faster or slower: a chipmunk sound going up, the opposite going down. Default corrected."),
                     ("In / Out", "-28 to 0 dBFS", "Input and output peak levels."),

@@ -31,7 +31,8 @@ hold the details.
 - **Never change released identifiers**: plugin NAME, CLAP ID, VST3 class ID, parameter IDs,
   `PluginId` names, persist keys. Choose a readable 16-byte VST3 ID (suite prefix + name)
   before a plugin's first release instead of keeping the generated hash.
-- **Original look and DSP only**: no copied vendor artwork or code.
+- **Original look and DSP only**: no copied vendor artwork or code. The full rules are in
+  `CLEAN-ROOM.md` (sources, names, assets, downloads, fixtures, attribution).
 - **Close the DAWs before bundling**: check `Get-Process reaper, FL64` and ask me to close them
   if they're running (loaded plugins lock the DLLs).
 - **Never move or delete bundles or installed plugins** without asking.

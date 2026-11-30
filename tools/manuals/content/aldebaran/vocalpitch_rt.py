@@ -190,7 +190,7 @@ MANUAL = {
                 ("h", "In the footer"),
                 ("controls", [
                     ("Preserve", "On/off", "Correction follows the center of the singer's vibrato instead of the moving pitch, so even a Retune Speed of 0 leaves the vibrato in place. Off, vibrato is corrected like any other pitch movement: the faster the Retune Speed, the more of it is flattened."),
-                    ("Narrow / Wide", "Threshold", "How much pitch movement counts as vibrato. **Wide** (the default) keeps wide vibratos intact. **Narrow** counts less as vibrato, so slides and scoops keep more of their shape. It affects both Preserve and Cut/Boost."),
+                    ("Narrow / Wide", "Threshold", "How much pitch movement counts as vibrato. **Wide** (the default) keeps wide vibratos intact. **Narrow** treats only small wobbles as vibrato, so larger moves such as slides and scoops are left closer to how they were sung. It affects both Preserve and Cut/Boost."),
                     ("Cut/Boost", "-100 to +100 %", "Less or more of the singer's own vibrato: -100 % removes it, +100 % doubles it."),
                     ("Detection meter", "Dashes", "The depth of the vibrato detected in the voice, before Cut/Boost. Blue dashes are a narrow vibrato, gold a wide one: pick the Threshold that matches."),
                     ("Generator", "On/off", "Adds the synthetic vibrato set up in the vibrato panel."),

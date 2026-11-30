@@ -52,28 +52,28 @@ VERSION = "1.0"
 
 # --- Fonts -----------------------------------------------------------------------------------
 
-FONT_DIR = Path("C:/Windows/Fonts")
+# Open-licensed fonts (SIL OFL 1.1) kept in the repository, so the guides look the same on
+# every machine: Source Sans 3 and Source Code Pro (Adobe), Barlow (the Barlow Project
+# Authors). Sources and versions are in ATTRIBUTION.md.
+FONT_DIR = HERE / "fonts"
 
 
 def register_fonts():
     faces = {
-        "Body": "segoeui.ttf",
-        "Body-Bold": "segoeuib.ttf",
-        "Body-Italic": "segoeuii.ttf",
-        "Body-BoldItalic": "segoeuiz.ttf",
-        "Body-Semi": "seguisb.ttf",
-        "Body-Light": "segoeuil.ttf",
-        "Mono": "consola.ttf",
-        "Mono-Bold": "consolab.ttf",
+        "Body": "SourceSans3-Regular.ttf",
+        "Body-Bold": "SourceSans3-Bold.ttf",
+        "Body-Italic": "SourceSans3-It.ttf",
+        "Body-BoldItalic": "SourceSans3-BoldIt.ttf",
+        "Body-Semi": "SourceSans3-Semibold.ttf",
+        "Body-Light": "SourceSans3-Light.ttf",
+        "Mono": "SourceCodePro-Regular.ttf",
+        "Mono-Bold": "SourceCodePro-Bold.ttf",
     }
-    if all((FONT_DIR / f).exists() for f in faces.values()):
-        for name, f in faces.items():
-            pdfmetrics.registerFont(TTFont(name, str(FONT_DIR / f)))
-        pdfmetrics.registerFontFamily("Body", normal="Body", bold="Body-Bold", italic="Body-Italic", boldItalic="Body-BoldItalic")
-        pdfmetrics.registerFontFamily("Mono", normal="Mono", bold="Mono-Bold", italic="Mono", boldItalic="Mono-Bold")
-        return {"body": "Body", "bold": "Body-Bold", "semi": "Body-Semi", "light": "Body-Light", "italic": "Body-Italic", "mono": "Mono"}
-    # Elsewhere: the built-in PDF fonts
-    return {"body": "Helvetica", "bold": "Helvetica-Bold", "semi": "Helvetica-Bold", "light": "Helvetica", "italic": "Helvetica-Oblique", "mono": "Courier"}
+    for name, f in faces.items():
+        pdfmetrics.registerFont(TTFont(name, str(FONT_DIR / f)))
+    pdfmetrics.registerFontFamily("Body", normal="Body", bold="Body-Bold", italic="Body-Italic", boldItalic="Body-BoldItalic")
+    pdfmetrics.registerFontFamily("Mono", normal="Mono", bold="Mono-Bold", italic="Mono", boldItalic="Mono-Bold")
+    return {"body": "Body", "bold": "Body-Bold", "semi": "Body-Semi", "light": "Body-Light", "italic": "Body-Italic", "mono": "Mono"}
 
 
 F = register_fonts()
@@ -234,11 +234,8 @@ def drawn_lockup(key, rgb):
                 px[x, y] = tuple(int(255 * (1 - a) + c * a) for c in terra)
     draw = ImageDraw.Draw(card)
     draw.rectangle((370, 172, card.width - 1, 290), fill=(255, 255, 255))
-    fonts = Path("C:/Windows/Fonts")
-    bold = ImageFont.truetype(str(fonts / "bahnschrift.ttf"), 92)
-    bold.set_variation_by_name("Bold")
-    light = ImageFont.truetype(str(fonts / "bahnschrift.ttf"), 92)
-    light.set_variation_by_name("Light")
+    bold = ImageFont.truetype(str(FONT_DIR / "Barlow-Bold.ttf"), 92)
+    light = ImageFont.truetype(str(FONT_DIR / "Barlow-Light.ttf"), 92)
     top = 191
     x = 362
     word = key.upper()
@@ -464,7 +461,7 @@ def styles(accent):
     s["cellb"] = ParagraphStyle("cellb", parent=s["cell"], fontName=F["semi"])
     s["cellh"] = ParagraphStyle("cellh", parent=s["cell"], fontName=F["bold"], textColor=colors.white)
     s["range"] = ParagraphStyle("range", parent=s["cell"], fontName=F["body"], textColor=mix(accent, INK, 0.45))
-    s["bullet"] = ParagraphStyle("bullet", parent=s["body"], leftIndent=14, bulletIndent=3, spaceAfter=4)
+    s["bullet"] = ParagraphStyle("bullet", parent=s["body"], leftIndent=14, bulletIndent=3, spaceAfter=4, bulletFontName=F["body"])
     s["card_t"] = ParagraphStyle("card_t", parent=s["body"], fontName=F["semi"], fontSize=10.5, leading=13.5, textColor=mix(accent, INK, 0.35), spaceAfter=3)
     s["card"] = ParagraphStyle("card", parent=s["body"], fontSize=9.2, leading=13, spaceAfter=0)
     s["tip_t"] = ParagraphStyle("tip_t", parent=s["body"], fontName=F["bold"], fontSize=8.5, leading=11, textColor=accent, spaceAfter=2)

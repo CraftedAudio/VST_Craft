@@ -318,7 +318,7 @@ impl ShushEditor {
         });
         ui.vertical(|ui| {
             ui.add(Knob::new(&params.lookahead, setter, "LOOKAHEAD").diameter(44.0).enabled(params.lookahead_on.value()))
-                .on_hover_text("Start de-essing up to 15 ms before the trigger exceeds the threshold");
+                .on_hover_text("Look ahead up to 15 ms, so reduction is already under way when a sibilant crosses the threshold");
             param_toggle(ui, setter, &params.lookahead_on, "Enabled", theme::ACTIVE)
                 .on_hover_text("Lookahead adds 15 ms latency; off (with Wide Band and no oversampling) is zero latency");
         });

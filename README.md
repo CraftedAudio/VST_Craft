@@ -4,6 +4,10 @@
 
 Audio plugins (VST3 + CLAP) written in Rust with [nice-plug](https://codeberg.org/RustAudio/nice-plug), the community-maintained successor to nih-plug. The workspace holds several plugin **suites** (brands). They share DSP and GUI infrastructure, but each suite has its own identity, look and plugins.
 
+## Clean-room development
+
+Every plugin here is a clean-room implementation. Where a plugin follows an existing product, it was written only from that product's published user manual, public standards, papers and textbooks, never from its code, binaries, presets, samples or artwork. All DSP, artwork, panels, knobs, presets and user guides are our own. The original products and their makers are not named anywhere in the project. The rules, and how assets, downloads and test files are handled, are in [CLEAN-ROOM.md](CLEAN-ROOM.md).
+
 ## Showcase
 
 Click a screenshot for the full size. Every plugin has a PDF user guide with a tour of its controls (see [Releases](https://github.com/CraftedAudio/VST_Craft/releases)).

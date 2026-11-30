@@ -63,7 +63,7 @@ MANUAL = {
                 ("img", {"image": "s_vocals_hero.png", "crop": (0.0, 0.18, 0.225, 1.0), "width": 0.27, "max_height": 3.4}),
                 ("controls", [
                     ("Input Sens", "-10 to +10", "How hard the vocal drives the chain, 1.5 dB per step. It decides how much the compressor works: the level is restored after the compressor, so raising Input Sens gives more compression, not more volume. Double-click to type a value, Ctrl+click to return to 0."),
-                    ("Sensitivity light", "off, green, yellow, red", "Judges the peaks after sensitivity: off is too low (below -20 dBFS), green is good (-20 to -10), yellow is optimal (-10 to -3) and red is very hot (above -3)."),
+                    ("Sensitivity light", "off, green, yellow, red", "Shows the peak level after sensitivity: dark below -20 dBFS, green from -20 to -10, yellow (the sweet spot) from -10 to -3 and red above -3."),
                     ("Input meter", "-26 to 0 dBFS", "The peak level of each channel after sensitivity. The red lights at the top latch when a peak reaches 0 dBFS; click the meter to reset them."),
                     ("Balance", "+/- 6 dB", "Left/right offset for stereo tracks: turning right raises the right channel and lowers the left by half the amount each. On a mono track it does nothing and is dimmed."),
                 ]),

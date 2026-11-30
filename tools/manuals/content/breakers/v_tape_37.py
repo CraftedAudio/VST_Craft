@@ -13,7 +13,7 @@ MANUAL = {
     "intro": [
         "Recording to tape changes a sound in ways that engineers have relied on for decades. Loud passages are gently compressed and rounded off by the tape itself, with no attack or release times and so no pumping. The tape adds harmonics, more of them the harder it is driven. The speed of the tape shapes the low end (the head bump) and how much top end survives, and the machine's transport adds slight, constant movement in pitch: wow and flutter.",
         "V-Tape 37 models a tube four-track recorder of that era: its record and playback electronics, two of its playback tracks, three tape formulas with their own frequency response and distortion, two tape speeds, three bias settings, the hiss of the tape, and the delay you get by feeding the playback head back to the record head.",
-        "The tape formulas date from times when recording levels were much lower than today's, so pay attention to the level at which your signal hits the tape. In general, average input levels of -3 to 0 VU on the meters give the proper gain structure.",
+        "The tape formulas date from times when recording levels were much lower than today's, so watch how hard you drive the tape. Aim for an average of about -3 to 0 VU on the meters.",
     ],
     "unique": [
         ("Three tape formulas", "Early 60s, late 60s and early 70s: from grainy to clean, each with its own response and distortion."),
@@ -80,7 +80,7 @@ MANUAL = {
             "blocks": [
                 ("kv", [
                     ("F62 (early 60s)", "The grainiest, lo-fi formula, with the least headroom and more distortion between 1 and 8 kHz."),
-                    ("F67 (late 60s)", "A better high-frequency response and slightly less distortion than F62."),
+                    ("F67 (late 60s)", "Brighter than F62, with a little less distortion."),
                     ("F72 (early 70s)", "The flattest high-frequency response and the least distortion. Use it when you want minimal coloration."),
                 ]),
                 ("tip", "The formulas were made for the lower recording levels of their day. The default Input of -9 dB (with Output +9 dB) suits today's louder mixes; Input and Output at 0 dB are the closest to the levels the machine was used at."),
@@ -93,7 +93,7 @@ MANUAL = {
                 ("controls", [
                     ("Tape Formula", "F62, F67, F72 (default F72)", "The modeled tape. See the previous section."),
                     ("Speed", "7.5 ips, 15 ips (default 15)", "The tape speed. The frequency response, the head bump, the noise and the wow and flutter all change with it."),
-                    ("Input Level", "-18 to +18 dB (default -9 dB)", "The level at which the signal hits the virtual tape. Higher levels give more harmonic distortion, saturation and compression."),
+                    ("Input Level", "-18 to +18 dB (default -9 dB)", "How hard the signal drives the tape. Turn it up for more harmonics, saturation and compression."),
                     ("Output Level", "-18 to +18 dB (default +9 dB)", "The overall output level, after the tape and the delay."),
                     ("Level Link", "On, Off (default On)", "Gangs Input and Output inversely: raising the Input lowers the Output by the same amount, and the other way round, so you can change the drive without a jump in level. It links moves you make on the panel; automation moves each control on its own."),
                     ("Bias", "Nominal, +3 dB, +5 dB (default Nominal)", "The bias level. Nominal is the recommended setting (1.5 dB over peak bias). Over-biasing records more cleanly, with fewer even harmonics and more headroom, and loses a little top end: about 1.5 dB at +3 and 3 dB at +5."),

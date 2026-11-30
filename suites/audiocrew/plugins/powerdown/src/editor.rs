@@ -115,7 +115,7 @@ mod tips {
     pub const MODE: &str = "Mode: Classic slows pitch and time together; Modern drops the pitch but keeps the timing; Loop repeats a slice as the pitch drops";
     pub const SEGMENT: &str = "Segments (Modern): where the signal is cut so each part keeps its place in time. Auto cuts at transients (12 ms latency)";
     pub const LOOP: &str = "Loop Length: the slice captured when Pitch leaves 100 %";
-    pub const FREE: &str = "Free: each slice plays all the way through before repeating, so the timing drifts as it slows. Off: every slice restarts in time";
+    pub const FREE: &str = "Free: a slice finishes before the next one starts, so the timing drifts as it slows. Off: every slice restarts in time";
     pub const RESERVE: &str = "Reserve latency: always use the largest latency (12 ms) so switching modes doesn't click";
     pub const SHAPE: &str = "Shape: the curve of a stop. Negative holds the speed up and drops late (sharper), positive drops early (more gradual). The ticks round the Pitch knob show the curve";
     pub const MIX: &str = "Mix: blend of the original and the slowed signal";

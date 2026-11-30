@@ -186,7 +186,7 @@ pub fn expanded(ui: &mut Ui, c: &mut Ctx) {
     caption(ui, &cv, 130.0, 490.0, "Timing", Align2::LEFT_CENTER);
     for (k, (param, label, help)) in [
         (&p.vfx_delay, "Delay", "Delay: how long into a note before the generated vibrato starts (singers often start a note straight)."),
-        (&p.vfx_attack, "Attack", "Attack: how long the generated vibrato takes to reach full depth after the delay."),
+        (&p.vfx_attack, "Attack", "Attack: once the vibrato starts, the time it spends fading in to its set depth."),
         (&p.vfx_variation, "Variation", "Variation: random change in the length of each cycle, for a more human vibrato."),
     ]
     .into_iter()

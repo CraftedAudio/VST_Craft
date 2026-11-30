@@ -32,7 +32,7 @@ MANUAL = {
     ],
     "quickstart": [
         "Insert PowerDown on a track, bus or the master and start playback. You're in **Classic** mode.",
-        "Drag the **Pitch** knob down: the sound slows and drops. Let go and it snaps back to full speed.",
+        "Turn **Pitch** down and the playback slows, falling in pitch as it goes. Let go and it snaps back to full speed.",
         "Hold **Stop** instead: Pitch turns down to 0 % over a quarter note. Let go and it comes back. Change the time under **Stop | Start**.",
         "Put your host's automation in write or latch mode and do it again: the stop is recorded as Pitch automation, ready to edit.",
         "Try **Modern** on vocals or a drum loop (the pitch drops but the timing holds), and **Loop** for stutters: at 100 %, click and hold the knob without moving.",
@@ -80,10 +80,10 @@ MANUAL = {
             "blocks": [
                 ("kv", [
                     ("Lock", "Turns off the spring-back: Pitch stays where you leave it, like a normal knob. Use it for static or automated repitching. With Lock on, Stop returns to the value you set instead of 100 %."),
-                    ("Stop", "Hold it to turn Pitch down to 0 % over the **Stop Length**; let go and Pitch comes back over the **Start Length**. It always takes the full Stop Length to reach 0 %, wherever Pitch starts."),
+                    ("Stop", "Hold it to turn Pitch down to 0 % over the **Stop Length**; let go and Pitch comes back over the **Start Length**. The time to 0 % is the Stop Length whatever value Pitch starts from."),
                 ]),
                 ("p", [
-                    "If you let go of Stop before it reaches 0 %, the start is shortened in proportion. With both lengths at 1 Bar, holding Stop for a quarter of a bar and releasing gives a return of a quarter of a bar.",
+                    "Release Stop early and the return is scaled down to match the part of the stop you used. With both lengths at 1 Bar, holding Stop for a quarter of a bar and releasing gives a return of a quarter of a bar.",
                     "The Stop button isn't a parameter of its own: it turns the Pitch knob for you, exactly as if you did it by hand, and the host records the result as Pitch automation. That gives you more freedom than an on/off switch, because every stop can be reshaped afterwards.",
                 ]),
             ],
@@ -137,7 +137,7 @@ MANUAL = {
                 ("img", {"image": "powerdown_loop.png", "crop": CENTER, "max_height": 2.4, "width": 0.4}),
                 ("p", [
                     "When Pitch drops below 100 %, a slice of the input is captured and repeated, dropping in pitch as the knob turns: decelerating stutters, vocal chops and fills. **Loop Length** sets the slice, from 1/32 to 1 Bar.",
-                    "At 100 %, click and hold the knob without moving it to loop a slice at full pitch; click in rhythm for instant stutters. To draw this in as automation, use a value of 99 %: it starts the loop without changing the pitch.",
+                    "At 100 %, click and hold the knob without moving it to loop a slice at full pitch; tap it in time for quick stutters. For the same thing in automation, write 99 %: the loop engages while the pitch stays where it is.",
                 ]),
                 ("kv", [
                     ("Synced", "The default: every slice restarts in time, like a sample retriggered with lower and lower notes. The start of each slice stays on the grid."),

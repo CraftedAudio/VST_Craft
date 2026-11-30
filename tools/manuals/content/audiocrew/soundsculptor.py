@@ -94,7 +94,7 @@ MANUAL = {
                 ("img", {"image": "soundsculptor_hero.png", "crop": LANES, "max_height": 0.8, "width": 0.45}),
                 ("p", [
                     "Each effect has one or two lanes, shown as tiles above the wave editor: Filter has Cutoff and Resonance, Pitch has Pitch and Formant, Reverb has Send and Volume, and so on. Click a tile to edit its wave and envelope.",
-                    "The value on the tile is the **average** of the wave, in the lane's own units (Hz, semitones, dB, beats). The small knob on the tile moves the **whole wave** up or down: the quickest way to change how much an effect does without redrawing anything. Where the wave meets the top or bottom of the graph, it clips; at the extremes it becomes a flat line. This knob is a host parameter, so it can be automated.",
+                    "The value on the tile is the **average** of the wave, in the lane's own units (Hz, semitones, dB, beats). The small knob on the tile moves the **whole wave** up or down: the quickest way to change how much an effect does without redrawing anything. Any part of the wave pushed past the edge of the graph is cut off there, and pushed all the way it turns into a flat line. This knob is a host parameter, so it can be automated.",
                     "The ring at the top right of a tile lights when the lane moves (its wave isn't flat, its envelope is on, or it has chance steps); the bar on the right shows its live value.",
                 ]),
             ],

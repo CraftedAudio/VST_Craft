@@ -25,7 +25,7 @@ MANUAL = {
     ],
     "quickstart": [
         "Insert S-BigVocal on a vocal track and play the loudest part of the song.",
-        "Turn **INPUT** until the **sensitivity** bulb on the bridge between the meters glows **green** (good) or **yellow** (optimal). Red means very hot.",
+        "Turn **INPUT** until the **sensitivity** bulb on the bridge between the meters glows **green**, or better **yellow**, the sweet spot. Red means you are driving it hard.",
         "Bring up **LoCut** until the low end is clean but the voice keeps its weight; use **HiCut** if the very top needs taming.",
         "If the vocal sounds boomy, mushy or nasal, slide **MidDip** to find the spot and take it out.",
         "Turn up the **De-Esser** until harsh S's sit back.",
@@ -67,7 +67,7 @@ MANUAL = {
                 ("img", {"image": "s_bigvocal_hero.png", "crop": (0.08, 0.05, 0.92, 0.38), "width": 0.8, "max_height": 2.6}),
                 ("controls", [
                     ("Input", "-24 to +24 dB", "The level into the chain, ahead of everything else. The compressor reacts to level, so Input also decides how hard it works. Double-click to type a value, Ctrl+click to return to 0 dB."),
-                    ("Sensitivity bulb", "off, green, yellow, red", "Judges the peaks after Input: off is too low (below -20 dBFS), green is good (-20 to -10), yellow is optimal (-10 to -3) and red is very hot (above -3)."),
+                    ("Sensitivity bulb", "off, green, yellow, red", "Shows the peak level after Input: dark below -20 dBFS, green from -20 to -10, yellow (the sweet spot) from -10 to -3 and red above -3."),
                     ("Meter selector", "IN, GR, D-S, OUT", "Click a label, or click the lever to step through them (right-click steps back). **IN**: the level after Input. **GR**: the compressor's gain reduction. **D-S**: the de-esser's reduction. **OUT**: the output level."),
                     ("Meters", "30 dB to 0", "Levels read in dB below full scale, so the needle reaches the right-hand stop at 0 dBFS. Reduction reads in dB of reduction: the needle rests at 0 on the right and swings left as the gain comes down. On a stereo track the left meter shows the left channel and the right meter the right; reduction is the same on both, since both channels are compressed together."),
                     ("Clip lights", "on/off", "The red light under each needle latches when that channel reaches 0 dBFS: the input in IN mode, the output in the others. Click either light to reset both."),

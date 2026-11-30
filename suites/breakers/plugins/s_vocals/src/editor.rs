@@ -302,15 +302,15 @@ impl SVocalsEditor {
             }
         }
 
-        // The sensitivity light: off (too low), green (good), yellow (optimal), red (very hot)
+        // The sensitivity light: dark when the level is low, then green, yellow (the sweet spot) and red (hot)
         let (color, level, state) = if self.sens >= -3.0 {
-            (Color32::from_rgb(250, 50, 40), 1.0, "very hot")
+            (Color32::from_rgb(250, 50, 40), 1.0, "hot")
         } else if self.sens >= -10.0 {
-            (Color32::from_rgb(250, 214, 60), 1.0, "optimal")
+            (Color32::from_rgb(250, 214, 60), 1.0, "sweet spot")
         } else if self.sens >= -20.0 {
-            (Color32::from_rgb(96, 224, 84), 1.0, "good")
+            (Color32::from_rgb(96, 224, 84), 1.0, "green")
         } else {
-            (Color32::from_rgb(250, 214, 60), 0.0, "too low")
+            (Color32::from_rgb(250, 214, 60), 0.0, "low")
         };
         let lc = panel.pos(62.0, 178.0);
         led(painter, lc, panel.len(5.5), color, level);

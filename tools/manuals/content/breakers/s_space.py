@@ -97,7 +97,7 @@ MANUAL = {
                 ("controls", [
                     ("TAP 1 / TAP 2", "1 to 5000 ms", "The delay time of each tap. Tap 1 is heard on the left, Tap 2 on the right."),
                     ("SYNC", "On/off, note value", "With Sync on, the tap follows the host tempo as a note value (1/64 to 2/1, with dotted and triplet values) and the time shows what that comes to."),
-                    ("FDBK", "0 to 100 %", "How much of each tap returns to its input: delays of delays. Each tap has its own feedback; at high settings the repeats sustain, held in check by the tape saturation."),
+                    ("FDBK", "0 to 100 %", "How much of each tap is fed back into itself, so its repeats repeat again. The two taps are set separately; at high settings the repeats sustain, held in check by the tape saturation."),
                     ("OFFSET", "0 to 20 %", "Pivots the taps apart: Tap 1 gets longer and Tap 2 shorter by this much. At 20 %, taps of 100 and 200 ms become 120 and 160 ms. Use it to open up two similar times that sound too mono."),
                     ("TRIGGER (Throw)", "On/off, button", "With Trigger on, the taps hear the input only while the button next to it is held (or its parameter is automated). Release it and the repeats ring out on their own. With Trigger off, the input always reaches the taps."),
                 ]),
