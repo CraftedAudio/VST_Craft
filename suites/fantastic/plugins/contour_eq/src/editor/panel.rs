@@ -42,7 +42,7 @@ pub fn show(
     let targets = st.selection();
     let b = &params.bands[i];
     let others: Vec<usize> = targets.iter().copied().filter(|&t| t != i).collect();
-    let color = theme::item_color(i);
+    let color = bands::color(i);
     let shape = b.shape();
     let stereo = shared.is_stereo();
 

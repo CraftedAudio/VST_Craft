@@ -8,6 +8,27 @@ use craft_dsp::filter::{design_band, BandDesign, Sos};
 use craft_gui::widgets::set_param;
 use nice_plug::prelude::*;
 
+/// Each band's color. Neighbouring slots jump around the hue circle so adjacent bands stay
+/// distinct where their fills overlap, and yellow is left out because it is the result curve.
+pub fn color(index: usize) -> egui::Color32 {
+    use egui::Color32 as C;
+    const HUES: [C; 12] = [
+        C::from_rgb(0xff, 0x5a, 0x5f), // coral red
+        C::from_rgb(0x3f, 0xa9, 0xf5), // sky blue
+        C::from_rgb(0xa0, 0x6b, 0xff), // violet
+        C::from_rgb(0x2e, 0xd3, 0x8a), // green
+        C::from_rgb(0xe4, 0x5c, 0xd8), // magenta
+        C::from_rgb(0x1f, 0xd1, 0xc4), // teal
+        C::from_rgb(0xff, 0x86, 0x3d), // orange
+        C::from_rgb(0x5b, 0x6c, 0xff), // indigo
+        C::from_rgb(0x8f, 0xd1, 0x4f), // lime
+        C::from_rgb(0xff, 0x6b, 0xa8), // pink
+        C::from_rgb(0x4f, 0xd8, 0xff), // cyan
+        C::from_rgb(0xc0, 0x7c, 0xff), // lilac
+    ];
+    HUES[index % HUES.len()]
+}
+
 /// The first unused band slot. `reserved` marks slots that were just claimed but whose `used`
 /// flag hasn't round-tripped through the host yet.
 pub fn first_free(params: &EqParams, reserved: &[bool; NUM_BANDS]) -> Option<usize> {

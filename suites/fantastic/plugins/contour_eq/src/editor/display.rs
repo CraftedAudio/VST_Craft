@@ -120,7 +120,7 @@ fn draw_sketch(painter: &egui::Painter, c: &Coords, xs: &[f32], freqs: &[f64], s
         let pts: Vec<Pos2> = xs.iter().zip(&db).map(|(&x, &v)| pos2(x, c.y(v))).collect();
         painter.add(EShape::dashed_line(
             &pts,
-            Stroke::new(1.0, with_alpha(theme::item_color(k), 0.8)),
+            Stroke::new(1.0, with_alpha(bands::color(k), 0.8)),
             4.0,
             3.0,
         ));
@@ -327,7 +327,7 @@ fn build_views(
                 static_db,
                 dyn_db,
                 dyn_range: if dynamic { b.dyn_range.value() } else { 0.0 },
-                color: theme::item_color(i),
+                color: bands::color(i),
             }
         })
         .collect()
@@ -1136,25 +1136,65 @@ fn draw_spectra(
     }
 }
 
+/// Like `fill_mesh` between a curve and the 0 dB line, but the color fades from `edge` at the
+/// curve to `base` within `fade` pixels and stays at `base` from there to the line. Each band
+/// reads as a glow off its own curve, overlapping bands blend, and deep cuts don't flood the
+/// display.
+fn gradient_mesh(xs: &[f32], curve: impl Fn(usize) -> f32, rect: Rect, zero: f32, fade: f32, edge: Color32, base: Color32) -> Mesh {
+    let mut mesh = Mesh::default();
+    for (k, &x) in xs.iter().enumerate() {
+        // Where the curve leaves the display (deep cuts), clamp it and drop the bright edge
+        // so it doesn't draw a colored bar along the border.
+        let raw = curve(k);
+        let y = raw.clamp(rect.top(), rect.bottom());
+        let top_color = if raw == y { edge } else { base };
+        let mid = y + (zero - y).clamp(-fade, fade);
+        mesh.colored_vertex(pos2(x, y), top_color);
+        mesh.colored_vertex(pos2(x, mid), base);
+        mesh.colored_vertex(pos2(x, zero), base);
+        if k > 0 {
+            let i = (k * 3) as u32;
+            let j = i - 3;
+            mesh.add_triangle(j, j + 1, i);
+            mesh.add_triangle(j + 1, i, i + 1);
+            mesh.add_triangle(j + 1, j + 2, i + 1);
+            mesh.add_triangle(j + 2, i + 1, i + 2);
+        }
+    }
+    mesh
+}
+
 fn draw_bands(painter: &egui::Painter, c: &Coords, xs: &[f32], views: &[BandView], st: &UiState) {
     let zero = c.y(0.0);
-    for v in views.iter().filter(|v| v.enabled && v.route != Route::Off) {
+    let active: Vec<&BandView> = views.iter().filter(|v| v.enabled && v.route != Route::Off).collect();
+    let any_highlight = active.iter().any(|v| st.selected[v.index] || st.hover_band == Some(v.index));
+    // Fills first so every band's outline stays visible on top of the others' glow.
+    for v in &active {
         let highlighted = st.selected[v.index] || st.hover_band == Some(v.index);
-        let alpha = if highlighted { 0.22 } else { 0.08 };
+        let (edge, base) = match (highlighted, any_highlight) {
+            (true, _) => (0.62, 0.14),
+            (false, false) => (0.42, 0.06),
+            (false, true) => (0.28, 0.04),
+        };
         let db = &v.static_db;
-        painter.add(fill_mesh(xs, |k| c.y(db[k]), |_| zero, with_alpha(v.color, alpha)));
-        if highlighted {
-            let pts: Vec<Pos2> = xs.iter().zip(db).map(|(&x, &d)| pos2(x, c.y(d))).collect();
-            painter.add(EShape::line(pts, Stroke::new(1.0, with_alpha(v.color, 0.8))));
-        }
+        painter.add(gradient_mesh(
+            xs,
+            |k| c.y(db[k]),
+            c.rect,
+            zero,
+            (c.rect.height() * 0.18).max(40.0),
+            with_alpha(v.color, edge),
+            with_alpha(v.color, base),
+        ));
         if let Some(dyn_db) = &v.dyn_db {
-            painter.add(fill_mesh(
-                xs,
-                |k| c.y(dyn_db[k]),
-                |k| c.y(db[k]),
-                with_alpha(theme::ACCENT, 0.35),
-            ));
+            painter.add(fill_mesh(xs, |k| c.y(dyn_db[k]), |k| c.y(db[k]), with_alpha(v.color, 0.45)));
         }
+    }
+    for v in &active {
+        let highlighted = st.selected[v.index] || st.hover_band == Some(v.index);
+        let pts: Vec<Pos2> = xs.iter().zip(&v.static_db).map(|(&x, &d)| pos2(x, c.y(d))).collect();
+        let (width, alpha) = if highlighted { (1.6, 1.0) } else { (1.1, 0.75) };
+        painter.add(EShape::line(pts, Stroke::new(width, with_alpha(v.color, alpha))));
     }
 }
 
