@@ -4,6 +4,19 @@
 
 Audio plugins (VST3 + CLAP) written in Rust with [nice-plug](https://codeberg.org/RustAudio/nice-plug), the community-maintained successor to nih-plug. The workspace holds several plugin **suites** (brands). They share DSP and GUI infrastructure, but each suite has its own identity, look and plugins.
 
+## Installing
+
+**Use the [VST_Craft Installer](https://github.com/CraftedAudio/VST_Craft_Installer)** (recommended). It installs any or all of the suites, keeps them up to date, and offers new suites and plugins as they are released. It puts the VST3 and CLAP plugins and the PDF user guides in the standard folders (or folders you pick), checks every download against the release's SHA-256, and removes a suite cleanly when you no longer want it. It also updates itself.
+
+1. Download the installer for your system from its [latest release](https://github.com/CraftedAudio/VST_Craft_Installer/releases/latest): `VST_Craft-Installer-Windows-x64.zip` or `VST_Craft-Installer-macOS.zip`.
+2. **Windows:** unzip it and run `VST_Craft Installer.exe`, then approve the administrator prompt (the plugin folders are under `Program Files`). The installer isn't code-signed, so the first time Windows may show **"Windows protected your PC"**: click **More info**, check the app is `VST_Craft Installer.exe`, then **Run anyway**.
+   **macOS:** unzip it and open `VST_Craft Installer.app`. It's not notarized, so the first time approve it under **System Settings > Privacy & Security > Open Anyway**.
+3. Let it install itself when it offers (Windows: Program Files with a Start menu shortcut; macOS: Applications). That keeps it updating itself in place, and you can delete the download.
+4. Close your DAWs, then click **Install** on the suites you want, or **Install all new**.
+5. Later, open the installer from the Start menu or Applications: it shows **Update all** when new versions are out and lists new suites ready to install. Rescan plugins in your DAW afterwards.
+
+To install by hand instead, download the suite zips from this repo's [Releases](https://github.com/CraftedAudio/VST_Craft/releases) and copy the `.vst3` and `.clap` files to your plugin folders. You'll need to check for updates yourself. If you switch to the installer later, it removes copies placed directly in the VST3 or CLAP folder, so hosts don't list them twice.
+
 ## Clean-room development
 
 Every plugin here is a clean-room implementation. Where a plugin follows an existing product, it was written only from that product's published user manual, public standards, papers and textbooks, never from its code, binaries, presets, samples or artwork. All DSP, artwork, panels, knobs, presets and user guides are our own. The original products and their makers are not named anywhere in the project. The rules, and how assets, downloads and test files are handled, are in [CLEAN-ROOM.md](CLEAN-ROOM.md).
@@ -202,7 +215,7 @@ cargo test --workspace
 cargo run -p contour_eq --features standalone --release -- --backend dummy
 ```
 
-Copy the resulting `.vst3` folders to `C:\Program Files\Common Files\VST3\` and the `.clap` files to `C:\Program Files\Common Files\CLAP\`.
+Copy the resulting `.vst3` folders to `C:\Program Files\Common Files\VST3\` and the `.clap` files to `C:\Program Files\Common Files\CLAP\`. (Released versions are easier to get with the [installer](#installing).)
 
 ### macOS
 
