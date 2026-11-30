@@ -23,6 +23,8 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 const NODE_RADIUS: f32 = 7.0;
+/// The saturation drive ring around a node.
+pub const SAT_COLOR: Color32 = Color32::from_rgb(0xff, 0x9a, 0x3c);
 /// How far from a node's centre a click still grabs it (the nearest node wins).
 const HIT_RADIUS: f32 = 16.0;
 const SCALE_HEIGHT: f32 = 18.0;
@@ -162,11 +164,28 @@ struct BandView {
     dyn_db: Option<Vec<f32>>,
     dyn_range: f32,
     color: Color32,
+    /// M/S Blend in stereo: the side copy's curve (with live dynamics) and where its marker
+    /// sits. The fields above then describe the mid copy.
+    side_db: Option<Vec<f32>>,
+    side_node: Option<Pos2>,
+    /// Saturation: whether it's on, and how hard it is working (dB, see `Shared::sat_db`).
+    saturating: bool,
+    sat_db: f32,
 }
 
 impl BandView {
     fn effective_db(&self) -> &[f32] {
         self.dyn_db.as_deref().unwrap_or(&self.static_db)
+    }
+
+    /// This band's contribution to the curve of `route` (Ch0, Ch1, Mid or Side).
+    fn contribution(&self, route: Route) -> Option<&[f32]> {
+        match (self.route, route) {
+            (Route::Blend, Route::Mid) => Some(self.effective_db()),
+            (Route::Blend, Route::Side) => self.side_db.as_deref(),
+            (r, want) if r == want => Some(self.effective_db()),
+            _ => None,
+        }
     }
 }
 
@@ -213,6 +232,9 @@ pub fn show(
     expire_live(params, st);
     let views = build_views(params, shared, &coords, &freqs, sr, stereo, st);
 
+    if std::mem::take(&mut st.debug_open_match) {
+        st.matching.set_open(shared, true);
+    }
     // Floating panels first, so they own the mouse where they overlap the display
     panel::show(ui, setter, params, shared, st, &coords);
     match_panel::show(ui, setter, params, shared, st, &coords);
@@ -305,20 +327,55 @@ fn build_views(
             let b = &params.bands[i];
             let shape = b.shape();
             let vals = values(params, st, i);
-            let design = bands::display_design(params, i, vals, 0.0);
-            let mut static_db = Vec::new();
-            bands::response_db(&design, sr, freqs, &mut static_db);
-
             let dynamic = b.is_dynamic() && b.dyn_enabled.value();
             let live = shared.dyn_gain_db[i].load(Ordering::Relaxed);
-            let dyn_db = (dynamic && live.abs() > 0.01).then(|| {
-                let mut v = Vec::new();
-                bands::response_db(&bands::display_design(params, i, vals, live), sr, freqs, &mut v);
-                v
-            });
+            let moving = dynamic && live.abs() > 0.01;
+
+            let (static_db, dyn_db, side_db, side_node);
+            if b.placement.value() == Placement::MsBlend {
+                let [mid, side] = bands::blend_curves(params, i, vals, 0.0, sr, freqs);
+                let live_curves = moving.then(|| bands::blend_curves(params, i, vals, live, sr, freqs));
+                static_db = mid;
+                let (dyn_mid, dyn_side) = match live_curves {
+                    Some([m, s]) => (Some(m), Some(s)),
+                    None => (None, None),
+                };
+                dyn_db = dyn_mid;
+                let (_, sw) = crate::params::ms_weights(b.ms_blend.value() as f64);
+                if bands::is_blend(params, i, stereo) {
+                    let side_freq = (vals.0 as f64 * 2f64.powf(b.ms_freq.value() as f64))
+                        .clamp(crate::params::MIN_FREQ as f64, crate::params::MAX_FREQ as f64);
+                    let side_gain = if shape.has_gain() {
+                        (vals.1 + b.ms_gain.value()) * gain_scale * sw as f32
+                    } else {
+                        0.0
+                    };
+                    side_node = (sw > 0.001)
+                        .then(|| coords.pos(side_freq, side_gain.clamp(-coords.db_range, coords.db_range)));
+                    side_db = Some(dyn_side.unwrap_or(side));
+                } else {
+                    side_node = None;
+                    side_db = None;
+                }
+            } else {
+                let mut s = Vec::new();
+                bands::response_db(&bands::display_design(params, i, vals, 0.0), sr, freqs, &mut s);
+                static_db = s;
+                dyn_db = moving.then(|| {
+                    let mut v = Vec::new();
+                    bands::response_db(&bands::display_design(params, i, vals, live), sr, freqs, &mut v);
+                    v
+                });
+                side_db = None;
+                side_node = None;
+            }
 
             let node_db = if shape.has_gain() { vals.1 * gain_scale } else { 0.0 };
             BandView {
+                side_db,
+                side_node,
+                saturating: b.sat_amount.value() > 0.0,
+                sat_db: shared.sat_db[i].load(Ordering::Relaxed),
                 index: i,
                 shape,
                 route: Route::resolve(b.placement.value(), stereo),
@@ -1189,12 +1246,28 @@ fn draw_bands(painter: &egui::Painter, c: &Coords, xs: &[f32], views: &[BandView
         if let Some(dyn_db) = &v.dyn_db {
             painter.add(fill_mesh(xs, |k| c.y(dyn_db[k]), |k| c.y(db[k]), with_alpha(v.color, 0.45)));
         }
+        // The side copy of an M/S Blend band: a fainter glow of the same color
+        if let Some(side) = &v.side_db {
+            painter.add(gradient_mesh(
+                xs,
+                |k| c.y(side[k]),
+                c.rect,
+                zero,
+                (c.rect.height() * 0.18).max(40.0),
+                with_alpha(v.color, edge * 0.6),
+                with_alpha(v.color, base * 0.6),
+            ));
+        }
     }
     for v in &active {
         let highlighted = st.selected[v.index] || st.hover_band == Some(v.index);
         let pts: Vec<Pos2> = xs.iter().zip(&v.static_db).map(|(&x, &d)| pos2(x, c.y(d))).collect();
         let (width, alpha) = if highlighted { (1.6, 1.0) } else { (1.1, 0.75) };
         painter.add(EShape::line(pts, Stroke::new(width, with_alpha(v.color, alpha))));
+        if let Some(side) = &v.side_db {
+            let pts: Vec<Pos2> = xs.iter().zip(side).map(|(&x, &d)| pos2(x, c.y(d))).collect();
+            painter.extend(EShape::dashed_line(&pts, Stroke::new(width, with_alpha(v.color, alpha)), 5.0, 4.0));
+        }
     }
 }
 
@@ -1203,16 +1276,17 @@ fn draw_results(painter: &egui::Painter, c: &Coords, xs: &[f32], views: &[BandVi
     let stereo: Vec<f32> = (0..n).map(|k| stereo_total(views, k)).collect();
 
     for route in [Route::Ch0, Route::Ch1, Route::Mid, Route::Side] {
-        let members: Vec<&BandView> = views
+        let members: Vec<&[f32]> = views
             .iter()
-            .filter(|v| v.enabled && v.route == route)
+            .filter(|v| v.enabled)
+            .filter_map(|v| v.contribution(route))
             .collect();
         if members.is_empty() {
             continue;
         }
         let pts: Vec<Pos2> = (0..n)
             .map(|k| {
-                let db = stereo[k] + members.iter().map(|v| v.effective_db()[k]).sum::<f32>();
+                let db = stereo[k] + members.iter().map(|m| m[k]).sum::<f32>();
                 pos2(xs[k], c.y(db))
             })
             .collect();
@@ -1290,6 +1364,35 @@ fn draw_nodes(
 
         let color = if active { v.color } else { theme::TEXT_DIM };
         let r = if hovered || selected { NODE_RADIUS + 1.5 } else { NODE_RADIUS };
+
+        // M/S Blend: a small hollow "S" marker where the side copy sits (not draggable)
+        if let (true, Some(s)) = (active, v.side_node) {
+            if s.distance(v.node) > 3.0 {
+                painter.line_segment([v.node, s], Stroke::new(1.0, with_alpha(v.color, 0.35)));
+            }
+            painter.circle_filled(s, NODE_RADIUS - 1.5, theme::DISPLAY_BG);
+            painter.circle_stroke(s, NODE_RADIUS - 1.5, Stroke::new(1.3, v.color));
+            painter.text(s, Align2::CENTER_CENTER, "S", FontId::proportional(8.5), v.color);
+        }
+
+        // Saturation drive ring: an arc that grows and brightens with how hard the band works
+        if active && v.saturating {
+            let t = ((v.sat_db + 60.0) / 50.0).clamp(0.0, 1.0);
+            let ring = r + 4.0;
+            painter.circle_stroke(v.node, ring, Stroke::new(1.0, with_alpha(SAT_COLOR, 0.25)));
+            if t > 0.01 {
+                let start = -std::f32::consts::FRAC_PI_2;
+                let steps = 24;
+                let pts: Vec<Pos2> = (0..=steps)
+                    .map(|k| {
+                        let a = start + std::f32::consts::TAU * t * k as f32 / steps as f32;
+                        v.node + egui::vec2(a.cos(), a.sin()) * ring
+                    })
+                    .collect();
+                painter.add(EShape::line(pts, Stroke::new(2.2, with_alpha(SAT_COLOR, 0.5 + 0.5 * t))));
+            }
+        }
+
         if active {
             painter.circle_filled(v.node, r, color);
         } else {
@@ -1334,7 +1437,8 @@ fn show_label(
     let band = near
         .or(st.hover_band)
         .or(if keep { st.label.map(|l| l.0) } else { None })
-        .or(st.soloing);
+        .or(st.soloing)
+        .or(st.debug_label);
     let Some(i) = band else {
         st.label = None;
         return;

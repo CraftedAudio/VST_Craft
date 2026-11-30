@@ -6,6 +6,7 @@ mod engine;
 mod factory;
 mod matching;
 mod params;
+mod saturation;
 mod shared;
 
 use character::CharacterStage;
@@ -149,20 +150,23 @@ impl ContourEq {
         let mut power = [1.0f64; AUTO_GAIN_POINTS];
         let mut sos = Sos::identity();
         for band in &self.bands {
-            let Some(d) = band.static_design.filter(|d| d.shape.has_gain()) else {
-                continue;
-            };
-            design_band(&d, self.sample_rate, &mut sos);
-            for (i, p) in power.iter_mut().enumerate() {
-                let t = i as f64 / (AUTO_GAIN_POINTS - 1) as f64;
-                let w = 2.0 * PI * 20.0 * 1000f64.powf(t) / self.sample_rate;
-                let mag2 = sos.response_at(w).norm_sqr();
-                // Single-channel bands only affect half of the signal
-                *p *= if band.route == Route::Both {
-                    mag2
-                } else {
-                    mag2.sqrt()
-                };
+            // An M/S Blend band is two single-channel bands (mid and side)
+            for d in [band.static_design, band.static_side].into_iter().flatten() {
+                if !d.shape.has_gain() {
+                    continue;
+                }
+                design_band(&d, self.sample_rate, &mut sos);
+                for (i, p) in power.iter_mut().enumerate() {
+                    let t = i as f64 / (AUTO_GAIN_POINTS - 1) as f64;
+                    let w = 2.0 * PI * 20.0 * 1000f64.powf(t) / self.sample_rate;
+                    let mag2 = sos.response_at(w).norm_sqr();
+                    // Single-channel bands only affect half of the signal
+                    *p *= if band.route == Route::Both {
+                        mag2
+                    } else {
+                        mag2.sqrt()
+                    };
+                }
             }
         }
         let mean = power.iter().sum::<f64>() / AUTO_GAIN_POINTS as f64;
@@ -328,11 +332,18 @@ impl Plugin for ContourEq {
             // Per-band coefficient and dynamics update
             let mut any_ms = false;
             for (i, (band, p)) in self.bands.iter_mut().zip(&params.bands).enumerate() {
+                let step = |f: &FloatParam| f.smoothed.next_step(len as u32) as f64;
                 let v = BlockValues {
-                    freq: p.freq.smoothed.next_step(len as u32) as f64,
-                    gain: p.gain.smoothed.next_step(len as u32) as f64,
-                    q: p.q.smoothed.next_step(len as u32) as f64,
+                    freq: step(&p.freq),
+                    gain: step(&p.gain),
+                    q: step(&p.q),
+                    ms_blend: step(&p.ms_blend),
+                    ms_freq: step(&p.ms_freq),
+                    ms_gain: step(&p.ms_gain),
+                    sat: step(&p.sat_amount),
                 };
+                // Last block's saturation level, for the node's drive ring
+                self.shared.sat_db[i].store(band.sat_db, Ordering::Relaxed);
                 let route = Route::resolve(p.placement.value(), stereo);
                 if !p.used.value() || !p.enabled.value() || route == Route::Off {
                     if band.static_design.is_some() {
@@ -386,8 +397,8 @@ impl Plugin for ContourEq {
                 } else {
                     None
                 };
-                for band in self.bands.iter_mut().filter(|b| !b.route.is_mid_side()) {
-                    band.process(ch0, ch1.as_deref_mut());
+                for (band, p) in self.bands.iter_mut().zip(&params.bands).filter(|(b, _)| !b.route.is_mid_side()) {
+                    band.process(p, ch0, ch1.as_deref_mut());
                 }
                 if any_ms {
                     if let Some(ch1) = ch1.as_deref_mut() {
@@ -396,8 +407,8 @@ impl Plugin for ContourEq {
                             *l = m;
                             *r = s;
                         }
-                        for band in self.bands.iter_mut().filter(|b| b.route.is_mid_side()) {
-                            band.process(ch0, Some(ch1));
+                        for (band, p) in self.bands.iter_mut().zip(&params.bands).filter(|(b, _)| b.route.is_mid_side()) {
+                            band.process(p, ch0, Some(ch1));
                         }
                         for (m, s) in ch0.iter_mut().zip(ch1.iter_mut()) {
                             let (l, r) = (*m + *s, *m - *s);

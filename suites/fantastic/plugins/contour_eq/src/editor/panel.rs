@@ -2,8 +2,9 @@
 
 use super::bands;
 use super::coords::Coords;
+use super::display::SAT_COLOR;
 use super::UiState;
-use crate::params::{BandParams, EqParams, Placement, ShapeParam, SlopeParam, THRESHOLD_AUTO};
+use crate::params::{BandParams, EqParams, Placement, SatType, ShapeParam, SlopeParam, THRESHOLD_AUTO};
 use crate::shared::Shared;
 use craft_gui::theme::{self, with_alpha};
 use craft_gui::widgets::{param_slider, set_param, toggle_button};
@@ -218,7 +219,71 @@ pub fn show(
                                 }
                             });
                         }
+
+                        // Saturation: type and amount
+                        ui.separator();
+                        ui.vertical(|ui| {
+                            ComboBox::from_id_salt("sat_type")
+                                .width(84.0)
+                                .selected_text(b.sat_type.value().name())
+                                .show_ui(ui, |ui| {
+                                    for t in SatType::ALL {
+                                        if ui.selectable_label(b.sat_type.value() == t, t.name()).clicked() {
+                                            set_all(setter, params, &targets, |p| &p.sat_type, t);
+                                        }
+                                    }
+                                })
+                                .response
+                                .on_hover_text(
+                                    "Saturation color for this band's frequency region.\n\
+                                     Tape: soft, rounds peaks. Tube: warm, even harmonics.\n\
+                                     Transistor: harder, brighter. Sheen: transformer-style, airy top.",
+                                );
+                            let level = shared.sat_db[i].load(Ordering::Relaxed);
+                            let drive = (b.sat_amount.value() > 0.0).then(|| ((level + 60.0) / 50.0).clamp(0.0, 1.0));
+                            ui.add(
+                                Knob::new(&b.sat_amount, setter, "SATURATE")
+                                    .linked(others.iter().map(|&t| &params.bands[t].sat_amount))
+                                    .color(SAT_COLOR)
+                                    .diameter(36.0)
+                                    .meter(drive),
+                            )
+                            .on_hover_text("Saturates only this band's region; 0 % is off");
+                        });
                     });
+
+                    // M/S Blend: fade between mid and side and offset the side copy
+                    if stereo && b.placement.value() == Placement::MsBlend {
+                        ui.separator();
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new("M/S BLEND").size(11.0).color(theme::TEXT_DIM));
+                            ui.add(
+                                Knob::new(&b.ms_blend, setter, "MID / SIDE")
+                                    .linked(others.iter().map(|&t| &params.bands[t].ms_blend))
+                                    .color(color)
+                                    .diameter(40.0)
+                                    .bipolar(),
+                            )
+                            .on_hover_text("Left: mid only. Center: both in full. Right: side only");
+                            ui.add(
+                                Knob::new(&b.ms_freq, setter, "SIDE FREQ")
+                                    .linked(others.iter().map(|&t| &params.bands[t].ms_freq))
+                                    .color(color)
+                                    .diameter(40.0)
+                                    .bipolar(),
+                            )
+                            .on_hover_text("Moves the side copy up or down, in octaves from the band frequency");
+                            ui.add(
+                                Knob::new(&b.ms_gain, setter, "SIDE GAIN")
+                                    .linked(others.iter().map(|&t| &params.bands[t].ms_gain))
+                                    .color(color)
+                                    .diameter(40.0)
+                                    .bipolar()
+                                    .enabled(shape.has_gain()),
+                            )
+                            .on_hover_text("Gives the side copy more or less gain than the band");
+                        });
+                    }
 
                     if shape.supports_dynamics() && b.is_dynamic() && b.dyn_custom.value() {
                         ui.separator();

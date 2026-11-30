@@ -157,15 +157,21 @@ pub enum Placement {
     Mid,
     #[id = "side"]
     Side,
+    /// Mid and side each get their own copy of the band, faded and offset by the band's
+    /// M/S Blend controls.
+    #[id = "ms_blend"]
+    #[name = "M/S Blend"]
+    MsBlend,
 }
 
 impl Placement {
-    pub const ALL: [Placement; 5] = [
+    pub const ALL: [Placement; 6] = [
         Placement::Stereo,
         Placement::Left,
         Placement::Right,
         Placement::Mid,
         Placement::Side,
+        Placement::MsBlend,
     ];
 
     pub fn name(self) -> &'static str {
@@ -173,7 +179,32 @@ impl Placement {
     }
 
     pub fn is_mid_side(self) -> bool {
-        matches!(self, Placement::Mid | Placement::Side)
+        matches!(self, Placement::Mid | Placement::Side | Placement::MsBlend)
+    }
+}
+
+/// Per-band saturation color.
+#[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SatType {
+    /// Soft, symmetric: rounds peaks, odd harmonics.
+    #[id = "tape"]
+    Tape,
+    /// Asymmetric: adds even harmonics.
+    #[id = "tube"]
+    Tube,
+    /// Harder knee, brighter odd harmonics.
+    #[id = "transistor"]
+    Transistor,
+    /// Transformer-style: harmonics weighted toward the upper mids and highs.
+    #[id = "sheen"]
+    Sheen,
+}
+
+impl SatType {
+    pub const ALL: [SatType; 4] = [SatType::Tape, SatType::Tube, SatType::Transistor, SatType::Sheen];
+
+    pub fn name(self) -> &'static str {
+        Self::variants()[self.to_index()]
     }
 }
 
@@ -287,6 +318,22 @@ pub struct BandParams {
     pub release: FloatParam,
     #[id = "sc"]
     pub sidechain: BoolParam,
+
+    /// Saturation color and amount (0 = off).
+    #[id = "sattype"]
+    pub sat_type: EnumParam<SatType>,
+    #[id = "satamt"]
+    pub sat_amount: FloatParam,
+
+    /// M/S Blend placement: -100 = mid only, 0 = both in full, +100 = side only.
+    #[id = "msblend"]
+    pub ms_blend: FloatParam,
+    /// M/S Blend placement: the side copy's frequency relative to the band, in octaves.
+    #[id = "msfreq"]
+    pub ms_freq: FloatParam,
+    /// M/S Blend placement: the side copy's gain relative to the band, in dB.
+    #[id = "msgain"]
+    pub ms_gain: FloatParam,
 }
 
 impl Default for BandParams {
@@ -371,6 +418,47 @@ impl Default for BandParams {
             attack: percent_param("Attack"),
             release: percent_param("Release"),
             sidechain: BoolParam::new("External Side Chain", false),
+
+            sat_type: EnumParam::new("Saturation Type", SatType::Tape),
+            sat_amount: FloatParam::new("Saturation", 0.0, FloatRange::Linear { min: 0.0, max: 100.0 })
+                .with_smoother(SmoothingStyle::Linear(30.0))
+                .with_unit("%")
+                .with_value_to_string(formatters::v2s_f32_rounded(0)),
+
+            ms_blend: FloatParam::new("M/S Blend", 0.0, FloatRange::Linear { min: -100.0, max: 100.0 })
+                .with_smoother(SmoothingStyle::Linear(30.0))
+                .with_value_to_string(Arc::new(|v| {
+                    let (m, s) = ms_weights(v as f64);
+                    if m >= 0.999 && s >= 0.999 {
+                        "M+S".to_string()
+                    } else if s <= 0.001 {
+                        "Mid".to_string()
+                    } else if m <= 0.001 {
+                        "Side".to_string()
+                    } else {
+                        format!("M {:.0} / S {:.0}", m * 100.0, s * 100.0)
+                    }
+                }))
+                .with_string_to_value(Arc::new(|s| {
+                    let t = s.trim();
+                    if t.eq_ignore_ascii_case("mid") || t.eq_ignore_ascii_case("m") {
+                        Some(-100.0)
+                    } else if t.eq_ignore_ascii_case("side") || t.eq_ignore_ascii_case("s") {
+                        Some(100.0)
+                    } else if t.eq_ignore_ascii_case("m+s") {
+                        Some(0.0)
+                    } else {
+                        t.trim_end_matches('%').trim().parse().ok()
+                    }
+                })),
+            ms_freq: FloatParam::new("Side Frequency Offset", 0.0, FloatRange::Linear { min: -3.0, max: 3.0 })
+                .with_smoother(SmoothingStyle::Linear(30.0))
+                .with_value_to_string(Arc::new(|v| format!("{v:+.2} oct")))
+                .with_string_to_value(Arc::new(|s| s.trim().trim_end_matches("oct").trim().parse().ok())),
+            ms_gain: FloatParam::new("Side Gain Offset", 0.0, FloatRange::Linear { min: -MAX_GAIN, max: MAX_GAIN })
+                .with_smoother(SmoothingStyle::Linear(30.0))
+                .with_value_to_string(Arc::new(|v| format!("{v:+.2} dB")))
+                .with_string_to_value(Arc::new(|s| units::parse_db(s).map(|v| v as f32))),
         }
     }
 }
@@ -390,6 +478,41 @@ impl BandParams {
         self.shape().supports_dynamics() && self.dyn_range.value().abs() > 0.005
     }
 
+}
+
+/// Mid and side weights for an M/S Blend value (-100 = mid only, 0 = both, +100 = side only).
+pub fn ms_weights(blend: f64) -> (f64, f64) {
+    let b = (blend / 100.0).clamp(-1.0, 1.0);
+    ((1.0 - b).min(1.0), (1.0 + b).min(1.0))
+}
+
+/// The two copies of an M/S Blend band, from the band's design (gain already scaled and with
+/// dynamics applied) and its blend controls. Returns `[(mid design, mid mix), (side design, side
+/// mix)]`: gain shapes fade by scaling their gain (mix stays 1); shapes without gain fade by
+/// mixing the filtered signal with the dry one.
+pub fn ms_blend_designs(
+    base: &craft_dsp::filter::BandDesign,
+    blend: f64,
+    freq_oct: f64,
+    side_gain_db: f64,
+    gain_q: bool,
+) -> [(craft_dsp::filter::BandDesign, f64); 2] {
+    let (mw, sw) = ms_weights(blend);
+    let side_freq = (base.freq * 2f64.powf(freq_oct)).clamp(MIN_FREQ as f64, MAX_FREQ as f64);
+    let make = |w: f64, freq: f64, extra: f64| {
+        let mut d = craft_dsp::filter::BandDesign { freq, ..*base };
+        if base.shape.has_gain() {
+            d.gain_db = ((base.gain_db + extra) * w).clamp(-60.0, 60.0);
+            (d, 1.0)
+        } else {
+            (d, w)
+        }
+    };
+    let (mut mid, mut side) = (make(mw, base.freq, 0.0), make(sw, side_freq, side_gain_db));
+    for (d, _) in [&mut mid, &mut side] {
+        d.q = effective_q(d.q, d.gain_db, d.shape, gain_q);
+    }
+    [mid, side]
 }
 
 /// Applies analog-console-like gain/Q interaction to bell filters.

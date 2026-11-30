@@ -1,7 +1,7 @@
 //! Band-level editing operations shared by the display, the band panel and menus.
 
 use crate::params::{
-    BandParams, EqParams, Placement, ShapeParam, SlopeParam, MAX_FREQ, MIN_FREQ, NUM_BANDS,
+    BandParams, EqParams, Placement, SatType, ShapeParam, SlopeParam, MAX_FREQ, MIN_FREQ, NUM_BANDS,
     THRESHOLD_AUTO,
 };
 use craft_dsp::filter::{design_band, BandDesign, Sos};
@@ -121,6 +121,11 @@ fn reset_band(setter: &ParamSetter, b: &BandParams) {
     set_param(setter, &b.attack, 50.0);
     set_param(setter, &b.release, 50.0);
     set_param(setter, &b.sidechain, false);
+    set_param(setter, &b.sat_type, SatType::Tape);
+    set_param(setter, &b.sat_amount, 0.0);
+    set_param(setter, &b.ms_blend, 0.0);
+    set_param(setter, &b.ms_freq, 0.0);
+    set_param(setter, &b.ms_gain, 0.0);
 }
 
 pub fn delete(setter: &ParamSetter, params: &EqParams, i: usize) {
@@ -145,6 +150,11 @@ fn copy_band(setter: &ParamSetter, params: &EqParams, from: usize, to: usize) {
     set_param(setter, &b.attack, a.attack.value());
     set_param(setter, &b.release, a.release.value());
     set_param(setter, &b.sidechain, a.sidechain.value());
+    set_param(setter, &b.sat_type, a.sat_type.value());
+    set_param(setter, &b.sat_amount, a.sat_amount.value());
+    set_param(setter, &b.ms_blend, a.ms_blend.value());
+    set_param(setter, &b.ms_freq, a.ms_freq.value());
+    set_param(setter, &b.ms_gain, a.ms_gain.value());
     set_param(setter, &b.used, true);
 }
 
@@ -204,6 +214,52 @@ pub fn display_design(
         q: crate::params::effective_q(q as f64, gain_db, shape, b.gain_q.value()),
         slope_db: b.slope.value().db(),
     }
+}
+
+/// Whether band `i` is an M/S Blend band in this channel layout (mono plays only its mid copy).
+pub fn is_blend(params: &EqParams, i: usize, stereo: bool) -> bool {
+    stereo && params.bands[i].placement.value() == Placement::MsBlend
+}
+
+/// The response of each copy of an M/S Blend band, mid then side, in dB. `extra_gain` is the
+/// live dynamic offset. In mono only the mid copy exists; the side curve is then empty.
+pub fn blend_curves(
+    params: &EqParams,
+    i: usize,
+    (freq, gain, q): (f32, f32, f32),
+    extra_gain: f32,
+    sample_rate: f64,
+    freqs: &[f64],
+) -> [Vec<f32>; 2] {
+    let gain_scale = params.gain_scale.value() as f64 / 100.0;
+    let b = &params.bands[i];
+    let base = BandDesign {
+        shape: b.shape(),
+        freq: freq as f64,
+        gain_db: (gain + extra_gain) as f64 * gain_scale,
+        q: q as f64,
+        slope_db: b.slope.value().db(),
+    };
+    let copies = crate::params::ms_blend_designs(
+        &base,
+        b.ms_blend.value() as f64,
+        b.ms_freq.value() as f64,
+        b.ms_gain.value() as f64 * gain_scale,
+        b.gain_q.value(),
+    );
+    copies.map(|(d, mix)| {
+        let mut sos = Sos::identity();
+        design_band(&d, sample_rate, &mut sos);
+        freqs
+            .iter()
+            .map(|&f| {
+                let h = sos.response_at(2.0 * std::f64::consts::PI * f / sample_rate);
+                // Faded by mixing with the dry signal: |1 - mix + mix * H|
+                let m = (h * mix + (1.0 - mix)).norm();
+                (20.0 * m.max(1e-9).log10()) as f32
+            })
+            .collect()
+    })
 }
 
 /// Magnitude response in dB at each frequency.

@@ -63,6 +63,16 @@ pub fn create(
                         ui.select_only(band - 1);
                     }
                 }
+                if cfg!(debug_assertions) {
+                    let env_band = |k: &str| std::env::var(k).ok().and_then(|b| b.parse::<usize>().ok());
+                    ui.debug_label = env_band("FP_HOVER").filter(|b| (1..=NUM_BANDS).contains(b)).map(|b| b - 1);
+                    match std::env::var("FP_OPEN").as_deref() {
+                        Ok("match") => ui.debug_open_match = true,
+                        Ok("output") => ui.show_output = true,
+                        Ok("analyzer") => ui.show_analyzer = true,
+                        _ => {}
+                    }
+                }
                 ui
             },
             history,
@@ -109,6 +119,10 @@ pub struct UiState {
     /// Band values the editor just set. The host only reports them back with its next audio
     /// block, so the display draws these meanwhile to follow the mouse smoothly.
     pub live: [Option<display::Live>; NUM_BANDS],
+    /// Debug builds only, for screenshots: a band whose hover label always shows (`FP_HOVER`)
+    /// and a request to open EQ Match on the first frame (`FP_OPEN=match`).
+    pub debug_label: Option<usize>,
+    pub debug_open_match: bool,
 }
 
 impl Default for UiState {
@@ -135,6 +149,8 @@ impl Default for UiState {
             sketch: None,
             matching: Default::default(),
             live: [None; NUM_BANDS],
+            debug_label: None,
+            debug_open_match: false,
         }
     }
 }

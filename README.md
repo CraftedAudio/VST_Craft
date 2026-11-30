@@ -62,7 +62,7 @@ Creative rhythm effects: a shaped multi-effect, tape-style half-speed and tape s
 
 | Suite | Screenshot | Plugin | Description |
 |---|---|---|---|
-| [**FantasticPlugins**](suites/fantastic/README.md) | <a href="tools/manuals/screens/contour_eq_hero.png"><img src="tools/manuals/screens/contour_eq_hero.png" alt="Contour EQ" width="360"></a> | [**Contour EQ**](suites/fantastic/plugins/contour_eq) | 24-band dynamic parametric EQ with spectrum display, EQ Match and EQ Sketch |
+| [**FantasticPlugins**](suites/fantastic/README.md) | <a href="tools/manuals/screens/contour_eq_hero.png"><img src="tools/manuals/screens/contour_eq_hero.png" alt="Contour EQ" width="360"></a> | [**Contour EQ**](suites/fantastic/plugins/contour_eq) | 24-band dynamic parametric EQ with per-band saturation, M/S Blend, spectrum display, EQ Match and EQ Sketch |
 |  | <a href="tools/manuals/screens/taper_hero.png"><img src="tools/manuals/screens/taper_hero.png" alt="Taper" width="360"></a> | [**Taper**](suites/fantastic/plugins/taper) | Compressor with 14 styles, analog character, side chain EQ and oversampling |
 |  | <a href="tools/manuals/screens/canopy_hero.png"><img src="tools/manuals/screens/canopy_hero.png" alt="Canopy" width="360"></a> | [**Canopy**](suites/fantastic/plugins/canopy) | Mastering limiter with 8 styles, true peak limiting, loudness metering and dither |
 |  | <a href="tools/manuals/screens/shush_hero.png"><img src="tools/manuals/screens/shush_hero.png" alt="Shush" width="360"></a> | [**Shush**](suites/fantastic/plugins/shush) | De-esser with Single Vocal detection, split band processing and a trigger spectrum |

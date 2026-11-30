@@ -6,6 +6,7 @@ pub mod dither;
 pub mod dsp;
 pub mod eqfit;
 pub mod filter;
+pub mod halfband_iir;
 pub mod loudness;
 pub mod oversampling;
 pub mod pitch;

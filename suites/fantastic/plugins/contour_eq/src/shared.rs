@@ -47,6 +47,8 @@ pub struct Shared {
     pub num_channels: AtomicU32,
     /// Current dynamic gain offset per band in dB, for drawing the moving curve.
     pub dyn_gain_db: [AtomicF32; NUM_BANDS],
+    /// How hard each band's saturation is working, in dB (added energy over band energy).
+    pub sat_db: [AtomicF32; NUM_BANDS],
     /// Detector level per band in dB, shown in the threshold slider.
     pub detector_db: [AtomicF32; NUM_BANDS],
     /// Band being auditioned through the solo button, or -1.
@@ -71,6 +73,7 @@ impl Shared {
             num_channels: AtomicU32::new(2),
             dyn_gain_db: std::array::from_fn(|_| AtomicF32::new(0.0)),
             detector_db: std::array::from_fn(|_| AtomicF32::new(-120.0)),
+            sat_db: std::array::from_fn(|_| AtomicF32::new(-120.0)),
             solo_band: AtomicI32::new(-1),
             meter_peak: std::array::from_fn(|_| AtomicF32::new(0.0)),
             auto_gain_db: AtomicF32::new(0.0),

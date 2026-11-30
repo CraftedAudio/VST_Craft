@@ -525,6 +525,36 @@ pub static FACTORY: &[FactoryPreset] = &[
         description: "Everything muffled behind a steep low pass",
         values: &[("used_1", B(true)), ("shape_1", E("High Cut")), ("freq_1", F(600.0)), ("slope_1", E("24 dB/oct"))],
     },
+    // ---- Color (band saturation and M/S Blend) ----
+    FactoryPreset {
+        folder: "Color",
+        name: "Tape Warm Lows",
+        description: "A low shelf lift with tape saturation on the lows only",
+        values: &[
+            ("used_1", B(true)), ("shape_1", E("Low Shelf")), ("freq_1", F(120.0)), ("gain_1", F(2.5)),
+            ("sattype_1", E("Tape")), ("satamt_1", F(45.0)),
+        ],
+    },
+    FactoryPreset {
+        folder: "Color",
+        name: "Tube Vocal Presence",
+        description: "Presence lift with a touch of tube warmth in the same region",
+        values: &[
+            ("used_1", B(true)), ("shape_1", E("Low Cut")), ("freq_1", F(90.0)), ("slope_1", E("18 dB/oct")),
+            ("used_2", B(true)), ("freq_2", F(3000.0)), ("gain_2", F(2.0)), ("q_2", F(0.9)),
+            ("sattype_2", E("Tube")), ("satamt_2", F(35.0)),
+        ],
+    },
+    FactoryPreset {
+        folder: "Color",
+        name: "Wide Air Sheen",
+        description: "Air on the sides, a lower and gentler lift in the mid, with a transformer sheen",
+        values: &[
+            ("used_1", B(true)), ("shape_1", E("High Shelf")), ("freq_1", F(6000.0)), ("gain_1", F(2.0)),
+            ("place_1", E("M/S Blend")), ("msblend_1", F(40.0)), ("msfreq_1", F(0.5)), ("msgain_1", F(1.0)),
+            ("sattype_1", E("Sheen")), ("satamt_1", F(30.0)),
+        ],
+    },
 ];
 
 #[cfg(test)]
