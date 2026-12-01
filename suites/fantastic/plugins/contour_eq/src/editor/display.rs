@@ -32,6 +32,9 @@ const SCALE_HEIGHT: f32 = 18.0;
 const CURVE_HIT: f32 = 12.0;
 /// A pressed node starts moving once the mouse has moved this far, so plain clicks don't nudge it.
 const DRAG_DEAD_ZONE: f32 = 2.0;
+/// Holding Solo and moving the mouse this far starts moving the band, so a slightly shaky hold
+/// only listens.
+const SOLO_DRAG_DEAD_ZONE: f32 = 8.0;
 /// How long the editor's own values are shown after the last change while the host catches up.
 const LIVE_HOLD: Duration = Duration::from_millis(400);
 
@@ -239,6 +242,7 @@ pub fn show(
     panel::show(ui, setter, params, shared, st, &coords);
     match_panel::show(ui, setter, params, shared, st, &coords);
     show_label(ui, setter, params, shared, st, &views);
+    update_solo(ui, setter, params, shared, st);
     show_value_entry(ui, setter, params, st);
 
     let response = ui.interact(plot, ui.scope_id().with("eq_display"), Sense::click_and_drag());
@@ -1415,6 +1419,26 @@ fn draw_nodes(
     }
 }
 
+/// Keeps a Solo hold going until the mouse button comes up. Moving past `SOLO_DRAG_DEAD_ZONE`
+/// while holding drags the band, measured from where the drag starts so it never jumps.
+fn update_solo(ui: &Ui, setter: &ParamSetter, params: &EqParams, shared: &Shared, st: &mut UiState) {
+    let Some(i) = st.soloing else { return };
+    let (down, latest) = ui.input(|inp| (inp.pointer.primary_down(), inp.pointer.latest_pos()));
+    if !down {
+        st.soloing = None;
+        st.solo_press = None;
+        shared.solo_band.store(-1, Ordering::Relaxed);
+        return;
+    }
+    if let (Some(press), Some(p)) = (st.solo_press, latest) {
+        if st.drag.is_none() && p.distance(press) > SOLO_DRAG_DEAD_ZONE {
+            st.solo_press = None;
+            st.select_only(i);
+            begin_band_drag(setter, params, st, p, None);
+        }
+    }
+}
+
 /// The hover label next to a band node: values plus solo, bypass and delete buttons.
 fn show_label(
     ui: &mut Ui,
@@ -1434,7 +1458,10 @@ fn show_label(
     let near = pointer
         .filter(|p| !st.over_overlay(*p))
         .and_then(|p| node_at(views, p));
-    let band = near
+    // While soloing, the label stays on that band even when it passes over other nodes
+    let band = st
+        .soloing
+        .or(near)
         .or(st.hover_band)
         .or(if keep { st.label.map(|l| l.0) } else { None })
         .or(st.soloing)
@@ -1485,14 +1512,19 @@ fn show_label(
                                 .size(11.0),
                         );
                         let solo = ui.add(egui::Button::new("Solo").small().selected(st.soloing == Some(i)));
-                        if solo.is_pointer_button_down_on() {
+                        // Only the press comes from the button: egui stops reporting a held
+                        // click after a moment, so the hold itself follows the mouse button
+                        if solo.is_pointer_button_down_on() && st.soloing.is_none() {
                             st.soloing = Some(i);
+                            st.solo_press = ui.input(|inp| inp.pointer.press_origin());
                             shared.solo_band.store(i as i32, Ordering::Relaxed);
-                        } else if st.soloing == Some(i) {
-                            st.soloing = None;
-                            shared.solo_band.store(-1, Ordering::Relaxed);
                         }
-                        solo.on_hover_text("Hold to listen to the frequencies this band affects");
+                        // No tooltip during the hold: it would cover the band being dragged
+                        if st.soloing.is_none() {
+                            solo.on_hover_text(
+                                "Hold to listen to the frequencies this band affects; drag while holding to move the band",
+                            );
+                        }
                         let enabled = b.enabled.value();
                         if ui
                             .add(egui::Button::new(if enabled { "On" } else { "Off" }).small())

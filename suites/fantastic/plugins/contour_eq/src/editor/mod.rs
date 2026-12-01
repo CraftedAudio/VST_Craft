@@ -101,6 +101,8 @@ pub struct UiState {
     pub fmin: f64,
     pub fmax: f64,
     pub soloing: Option<usize>,
+    /// Where the Solo button was pressed, until the hold turns into a band drag.
+    pub solo_press: Option<Pos2>,
     pub show_analyzer: bool,
     pub show_output: bool,
     /// Screen areas covered by floating panels this frame; the display ignores the mouse there.
@@ -138,6 +140,7 @@ impl Default for UiState {
             fmin: 10.0,
             fmax: 30_000.0,
             soloing: None,
+            solo_press: None,
             show_analyzer: false,
             show_output: false,
             overlays: Vec::new(),
@@ -219,6 +222,7 @@ impl NiceEguiApp for EqEditor {
                 *s = Some(streams);
             }
         }
+        self.ui.solo_press = None;
         if self.ui.soloing.take().is_some() {
             self.shared
                 .solo_band

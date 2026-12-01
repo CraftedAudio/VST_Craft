@@ -69,7 +69,7 @@ MANUAL = {
                 ]),
                 ("h", "The hover label"),
                 ("img", {"image": "contour_eq_band.png", "crop": (0.6, 0.25, 0.8, 0.36), "width": 0.4, "max_height": 0.9}),
-                ("p", ["Hover over a band to see its shape, frequency, gain and Q. **Solo** (hold) lets you hear only the region the band affects; for cut filters you hear what is being removed. **On** bypasses the band and **x** deletes it."]),
+                ("p", ["Hover over a band to see its shape, frequency, gain and Q. **Solo** (hold) lets you hear only the region the band affects; for cut filters you hear what is being removed. While holding Solo, move the mouse to sweep the band and listen as it goes; small movements are ignored, so a steady hold only listens. **On** bypasses the band and **x** deletes it."]),
                 ("h", "The band panel"),
                 ("img", {"image": "contour_eq_band.png", "crop": (0.315, 0.76, 0.905, 0.925), "max_height": 1.4}),
                 ("controls", [
