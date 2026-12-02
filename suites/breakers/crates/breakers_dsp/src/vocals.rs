@@ -40,7 +40,7 @@ pub const DELAY_BEATS: [f32; 3] = [0.25, 0.5, 1.0];
 /// The longest delay time (s), for very slow tempos.
 const MAX_DELAY_S: f32 = 2.5;
 /// How long a color change takes to crossfade (ms).
-const FADE_MS: f32 = 30.0;
+pub(crate) const FADE_MS: f32 = 30.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VocalSettings {
@@ -111,19 +111,19 @@ pub fn fx_gain(fader: f32) -> f32 {
 
 /// A 0..1 crossfade that moves at a fixed rate.
 #[derive(Debug, Clone, Copy)]
-struct Fade {
-    value: f32,
-    target: f32,
+pub(crate) struct Fade {
+    pub(crate) value: f32,
+    pub(crate) target: f32,
 }
 
 impl Fade {
-    fn new(on: bool) -> Self {
+    pub(crate) fn new(on: bool) -> Self {
         let v = on as u8 as f32;
         Self { value: v, target: v }
     }
 
     #[inline]
-    fn next(&mut self, step: f32) -> f32 {
+    pub(crate) fn next(&mut self, step: f32) -> f32 {
         self.value += (self.target - self.value).clamp(-step, step);
         self.value
     }
@@ -131,29 +131,29 @@ impl Fade {
 
 /// One fade per color (index 0 is clear).
 #[derive(Debug, Clone, Copy)]
-struct Selector {
+pub(crate) struct Selector {
     fades: [Fade; COLORS],
 }
 
 impl Selector {
-    fn new(color: usize) -> Self {
+    pub(crate) fn new(color: usize) -> Self {
         Self { fades: std::array::from_fn(|i| Fade::new(i == color)) }
     }
 
-    fn select(&mut self, color: usize) {
+    pub(crate) fn select(&mut self, color: usize) {
         for (i, f) in self.fades.iter_mut().enumerate() {
             f.target = (i == color) as u8 as f32;
         }
     }
 
-    fn snap(&mut self) {
+    pub(crate) fn snap(&mut self) {
         for f in &mut self.fades {
             f.value = f.target;
         }
     }
 
     #[inline]
-    fn next(&mut self, step: f32) -> [f32; COLORS] {
+    pub(crate) fn next(&mut self, step: f32) -> [f32; COLORS] {
         std::array::from_fn(|i| self.fades[i].next(step))
     }
 }
@@ -369,16 +369,16 @@ const DIFFUSERS: [[f32; 4]; 2] = [[4.77, 3.59, 12.73, 9.31], [4.91, 3.71, 12.97,
 const MOD_DEPTH: f32 = 6.0;
 
 #[derive(Debug, Clone, Copy)]
-struct RoomShape {
-    size: f32,
-    t60: f32,
-    damping_hz: f32,
-    predelay_ms: f32,
-    send_hp: f32,
-    send_lp: f32,
-    diffusion: f32,
+pub(crate) struct RoomShape {
+    pub(crate) size: f32,
+    pub(crate) t60: f32,
+    pub(crate) damping_hz: f32,
+    pub(crate) predelay_ms: f32,
+    pub(crate) send_hp: f32,
+    pub(crate) send_lp: f32,
+    pub(crate) diffusion: f32,
     /// House return level (dB).
-    level_db: f32,
+    pub(crate) level_db: f32,
 }
 
 /// Tight, Large and Chamber.
@@ -391,7 +391,7 @@ const ROOMS: [RoomShape; 3] = [
 
 /// One-pole filters (high-pass and low-pass) on a send.
 #[derive(Debug, Clone, Copy, Default)]
-struct SendFilter {
+pub(crate) struct SendFilter {
     hp_k: f32,
     lp_k: f32,
     lp: [f32; 2],
@@ -399,27 +399,27 @@ struct SendFilter {
 }
 
 impl SendFilter {
-    fn new(hp: f32, lp: f32, sr: f32) -> Self {
+    pub(crate) fn new(hp: f32, lp: f32, sr: f32) -> Self {
         let k = |f: f32| 1.0 - (-std::f32::consts::TAU * f / sr).exp();
         Self { hp_k: k(hp), lp_k: k(lp), ..Default::default() }
     }
 
     #[inline]
-    fn process(&mut self, c: usize, x: f32) -> f32 {
+    pub(crate) fn process(&mut self, c: usize, x: f32) -> f32 {
         self.hp_lp[c] += (x - self.hp_lp[c]) * self.hp_k;
         let h = x - self.hp_lp[c];
         self.lp[c] += (h - self.lp[c]) * self.lp_k;
         self.lp[c]
     }
 
-    fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.lp = [0.0; 2];
         self.hp_lp = [0.0; 2];
     }
 }
 
 #[derive(Debug, Clone)]
-struct Allpass {
+pub(crate) struct Allpass {
     buf: Vec<f32>,
     pos: usize,
 }
@@ -441,7 +441,7 @@ impl Allpass {
 
 /// An eight-line feedback delay network with input diffusion, damping and slow modulation.
 #[derive(Debug, Clone)]
-struct Fdn {
+pub(crate) struct Fdn {
     shape: RoomShape,
     sr: f32,
     lines: Vec<Vec<f32>>,
@@ -464,7 +464,7 @@ struct Fdn {
 }
 
 impl Fdn {
-    fn new(shape: RoomShape, sr: f32) -> Self {
+    pub(crate) fn new(shape: RoomShape, sr: f32) -> Self {
         let scale = shape.size * sr / 48_000.0;
         let len: [f32; FDN_LINES] = std::array::from_fn(|i| (FDN_LENGTHS[i] * scale).round());
         let cap = len.iter().fold(0.0f32, |a, b| a.max(*b)) as usize + MOD_DEPTH as usize * 4 + 4;
@@ -492,7 +492,7 @@ impl Fdn {
         }
     }
 
-    fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.lines.iter_mut().for_each(|l| l.fill(0.0));
         self.pre.iter_mut().for_each(|p| p.fill(0.0));
         for d in self.diffusers.iter_mut().flatten() {
@@ -502,14 +502,14 @@ impl Fdn {
         self.send.reset();
     }
 
-    fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.clear();
         self.quiet = usize::MAX / 2;
         self.asleep = true;
     }
 
     #[inline]
-    fn process(&mut self, x: [f32; 2]) -> [f32; 2] {
+    pub(crate) fn process(&mut self, x: [f32; 2]) -> [f32; 2] {
         if x[0] != 0.0 || x[1] != 0.0 {
             self.quiet = 0;
             self.asleep = false;
@@ -690,18 +690,18 @@ impl Echo {
 // --- Pitch doubler --------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy)]
-struct Voice {
-    cents: f32,
-    delay_ms: f32,
+pub(crate) struct Voice {
+    pub(crate) cents: f32,
+    pub(crate) delay_ms: f32,
     /// Output side: 0 left, 1 right.
-    side: usize,
-    gain: f32,
+    pub(crate) side: usize,
+    pub(crate) gain: f32,
     /// Slow pitch drift (cents) and its rate (Hz).
-    wobble: f32,
-    wobble_hz: f32,
+    pub(crate) wobble: f32,
+    pub(crate) wobble_hz: f32,
 }
 
-const NO_VOICE: Voice = Voice { cents: 0.0, delay_ms: 0.0, side: 0, gain: 0.0, wobble: 0.0, wobble_hz: 0.0 };
+pub(crate) const NO_VOICE: Voice = Voice { cents: 0.0, delay_ms: 0.0, side: 0, gain: 0.0, wobble: 0.0, wobble_hz: 0.0 };
 
 /// Stereo, Wide and Spreader (up to four voices each) and their house levels.
 const DOUBLES: [([Voice; 4], f32); 3] = [
@@ -744,32 +744,35 @@ struct Shifter {
 }
 
 #[derive(Debug, Clone)]
-struct Doubler {
+pub(crate) struct Doubler {
     sr: f32,
     buf: [Vec<f32>; 2],
     write: usize,
     shifters: [[Shifter; 4]; 3],
     grain: f32,
+    /// The three colors' voices (and house levels, unused here).
+    table: &'static [([Voice; 4], f32); 3],
 }
 
 impl Doubler {
-    fn new(sr: f32) -> Self {
-        let cap = ((45.0 + GRAIN_MS + 10.0) * 0.001 * sr) as usize;
+    pub(crate) fn new(sr: f32, table: &'static [([Voice; 4], f32); 3]) -> Self {
+        let longest = table.iter().flat_map(|t| t.0.iter()).fold(0.0f32, |a, v| a.max(v.delay_ms));
+        let cap = ((longest + GRAIN_MS + 10.0) * 0.001 * sr) as usize;
         let mut shifters = [[Shifter::default(); 4]; 3];
         for (k, set) in shifters.iter_mut().enumerate() {
             for (v, s) in set.iter_mut().enumerate() {
                 s.phase = (k * 4 + v) as f32 * 0.137 % 1.0;
             }
         }
-        Self { sr, buf: [vec![0.0; cap], vec![0.0; cap]], write: 0, shifters, grain: GRAIN_MS * 0.001 * sr }
+        Self { sr, buf: [vec![0.0; cap], vec![0.0; cap]], write: 0, shifters, grain: GRAIN_MS * 0.001 * sr, table }
     }
 
-    fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.buf.iter_mut().for_each(|b| b.fill(0.0));
     }
 
     #[inline]
-    fn read(buf: &[f32], write: usize, delay: f32) -> f32 {
+    pub(crate) fn read(buf: &[f32], write: usize, delay: f32) -> f32 {
         let cap = buf.len();
         let pos = write as f32 + cap as f32 - delay;
         let i0 = pos as usize % cap;
@@ -779,12 +782,12 @@ impl Doubler {
 
     /// Processes one sample; `mix` holds each color's level (0 skips it).
     #[inline]
-    fn process(&mut self, x: [f32; 2], mix: [f32; 3]) -> [f32; 2] {
+    pub(crate) fn process(&mut self, x: [f32; 2], mix: [f32; 3]) -> [f32; 2] {
         let cap = self.buf[0].len();
         self.buf[0][self.write] = x[0];
         self.buf[1][self.write] = x[1];
         let mut out = [0.0f32; 2];
-        for (k, (voices, _)) in DOUBLES.iter().enumerate() {
+        for (k, (voices, _)) in self.table.iter().enumerate() {
             if mix[k] == 0.0 {
                 continue;
             }
@@ -866,7 +869,7 @@ impl Vocals {
             reverb_sel: Selector::new(s.reverb_color),
             echoes: std::array::from_fn(|i| Echo::new(ECHOES[i], DELAY_BEATS[i], sr)),
             delay_sel: Selector::new(s.delay_color),
-            doubler: Doubler::new(sr),
+            doubler: Doubler::new(sr, &DOUBLES),
             pitch_sel: Selector::new(s.pitch_color),
             sens_gain: 1.0,
             balance: [1.0; 2],

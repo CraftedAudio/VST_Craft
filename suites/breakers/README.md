@@ -291,12 +291,13 @@ Smooth, modern-classic channel processing. Faceplates are ivory with navy displa
 
 ### Session Series
 
-Engineer-style tools for mixing sessions, badge `BREAKERS SESSION SERIES`. Unlike Florence, each Session plugin has its own look. DSP in `crates/breakers_dsp/src/session.rs` (S-Channel), `vocals.rs` (S-Vocals), `tame.rs` (S-Tame), `space.rs` (S-Space) and `bigvocal.rs` (S-BigVocal), panel parts (strips, amber-lit buttons, linked knobs and faders, LED columns, filter icons) in `breakers_kit::session`.
+Engineer-style tools for mixing sessions, badge `BREAKERS SESSION SERIES`. Unlike Florence, each Session plugin has its own look. DSP in `crates/breakers_dsp/src/session.rs` (S-Channel), `vocals.rs` (S-Vocals), `effects.rs` (S-Effects, sharing the S-Vocals reverbs, crossfades and doubler), `tame.rs` (S-Tame), `space.rs` (S-Space) and `bigvocal.rs` (S-BigVocal), panel parts (strips, amber-lit buttons, linked knobs and faders, LED columns, filter icons) in `breakers_kit::session`.
 
 | Screenshot | Plugin | Description |
 |---|---|---|
 | <a href="../../tools/manuals/screens/s_channel_hero.png"><img src="../../tools/manuals/screens/s_channel_hero.png" alt="S-Channel" width="360"></a> | **S-Channel** (`plugins/s_channel`) | All-in-one channel strip: Pre, Gate, DS, EQ and Comp modules in any order, each in ST/DUO/MS, and a master section |
 | <a href="../../tools/manuals/screens/s_vocals_hero.png"><img src="../../tools/manuals/screens/s_vocals_hero.png" alt="S-Vocals" width="360"></a> | **S-Vocals** (`plugins/s_vocals`) | Vocal chain on six faders (Bass, Treble, Compress, Reverb, Delay, Pitch), each with three colors and clear |
+| <a href="../../tools/manuals/screens/s_effects_hero.png"><img src="../../tools/manuals/screens/s_effects_hero.png" alt="S-Effects" width="360"></a> | **S-Effects** (`plugins/s_effects`) | Effects unit on six faders (EQ, Distortion, Reverb, Short Delay, Long Delay, Pitch), each with three colors and clear; Direct switch, echo throws, ducking |
 | <a href="../../tools/manuals/screens/s_tame_hero.png"><img src="../../tools/manuals/screens/s_tame_hero.png" alt="S-Tame" width="360"></a> | **S-Tame** (`plugins/s_tame`) | Vocal smoother: dynamic De-Box, De-Harsh and De-Ess bands in series |
 | <a href="../../tools/manuals/screens/s_space_hero.png"><img src="../../tools/manuals/screens/s_space_hero.png" alt="S-Space" width="360"></a> | **S-Space** (`plugins/s_space`) | Delay and reverb console: Tape, Throw, Slap and Crowd delays routed into Plate, Room, Hall and Space reverbs |
 | <a href="../../tools/manuals/screens/s_bigvocal_hero.png"><img src="../../tools/manuals/screens/s_bigvocal_hero.png" alt="S-BigVocal" width="360"></a> | **S-BigVocal** (`plugins/s_bigvocal`) | Vocal channel on a few knobs: LoCut/HiCut/MidDip, 6 kHz de-esser, one-knob compressor, Lows/Presence/Air, Focus band, tube and solid-state saturation, Mix |
@@ -323,6 +324,16 @@ Engineer-style tools for mixing sessions, badge `BREAKERS SESSION SERIES`. Unlik
 - Effect faders: 1 dB a step around the house level, so -10 is still in the mix at -10 dB; only the clear color (the gray light) switches an effect off. Every color runs with its own 30 ms fade, so switching crossfades; the reverbs and delays sleep once their tails are gone. EQ colors glide their gains instead of switching coefficients
 - Stereo and mono-to-stereo layouts; zero latency; 19 factory presets, which never store `sens` or `balance`. Debug standalone: `FP_PRESET="<name>"`, `FP_TEST_SIGNAL=1` (a sung phrase with sibilants)
 - The spec leaves the colors' inner workings unstated: the frequencies, compressor designs, rooms, echo feedback and detune amounts above are our own choices
+
+#### S-Effects
+
+- Graphite console unit under a teal header, the S-Vocals layout: input (long-delay send selector, sensitivity light, Input Sens fader, meter, balance), the legend window and color buttons over six faders, and the output (Duck knob with a reduction meter, meter, DIRECT lamp, Output fader). DSP `breakers_dsp::effects`
+- Colors (Clear first): `eq_color` Top/Filter/Telephone, `dist_color` Drive/Crunch/Fuzz, `reverb_color` Room/Hall/Canyon, `short_color` Slap/Eighth/Dot Eighth, `long_color` Quarter/Half/Whole, `pitch_color` Tape Phase/Chorus/Wide. Defaults are the green colors, faders at 0, `direct` on, `long_send` Off (the spec's default), `duck` 0
+- Chain: balance, sensitivity (1.5 dB a step, restored after the distortion), EQ in series (Top: 5 kHz shelf, 1 dB a step; Filter: + sweeps a 24 dB/oct resonant HP 20 Hz-2 kHz, - a LP 20 kHz-400 Hz; Telephone: HP and LP close in with a resonant mid peak up to 9 dB, + centered 1.5 kHz, - 850 Hz, the user's description), Distortion in series (Drive biased tanh, Crunch firm knee, Fuzz hard plus rectified octave; base drive 6/14/22 dB, 1.5 dB a step, peak-matched makeup, 2x IIR half-band oversampling so no latency), then Direct plus the returns: Reverb (FDNs: Room 1.1 s, Hall 2.6 s, Canyon 5.5 s with 85 ms pre-delay), Short Delay (Slap 95 ms fixed, 1/8 and dotted 1/8 ping-pong), Long Delay (1/4 wide, 1/2 ping-pong, whole wide; tape wow and tanh feedback), Pitch (Tape Phase: fixed 1 ms tape plus one swept 0.05-1.95 ms; Chorus three voices a side; Wide: +/- 8 cent doubles)
+- Send Long Delay (`long_send` Hold/Off/Throw): gates the long delays' send with a 4 ms fade; tails ring out. THROW in the editor is momentary (a held gesture writes Throw, release writes Off), so it records as automation
+- Duck (extra, user pick): input envelope (5/250 ms) maps -36..-6 dBFS to 0..18 dB x depth on the reverb and delay returns, not on Pitch
+- Effect faders: 1 dB a step around each color's house level; only clear switches an effect off; every color has its own 30 ms fade. Stereo and mono-to-stereo layouts; zero latency; 20 factory presets that never store `sens` or `balance`. Debug standalone: `FP_PRESET`, `FP_TEST_SIGNAL=1`
+- The spec doesn't describe the colors' inner workings: frequencies, drive curves, rooms, delay feedback, wow and modulation depths are our own choices
 
 #### S-Tame
 

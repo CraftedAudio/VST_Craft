@@ -3578,6 +3578,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "s_effects"
+version = "0.1.0"
+dependencies = [
+ "atomic_float",
+ "breakers_dsp",
+ "breakers_kit",
+ "craft_dsp",
+ "craft_gui",
+ "egui",
+ "nice-plug",
+ "nice-plug-egui",
+]
+
+[[package]]
 name = "s_space"
 version = "0.1.0"
 dependencies = [

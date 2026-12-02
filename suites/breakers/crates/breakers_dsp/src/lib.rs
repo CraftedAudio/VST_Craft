@@ -57,6 +57,7 @@ pub mod bigvocal;
 pub mod buscomp;
 pub mod console;
 pub mod doubler;
+pub mod effects;
 pub mod fet;
 pub mod florence;
 pub mod fourtrack;
