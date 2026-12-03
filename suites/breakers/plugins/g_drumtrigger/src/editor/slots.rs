@@ -1,6 +1,7 @@
 //! The eight slot strips: what each plays (load, articulation, status) and either its mixer
 //! (volume, pan, tune, solo, mute, phase) or its curves (attack / sustain / release envelope,
-//! dynamics, velocity and the velocity range it plays).
+//! dynamics, velocity and the velocity range it plays). The third view, PRE-HIT, is drawn by
+//! `prehit.rs`.
 //!
 //! Loading: the LOAD menu (WAV files, a folder, a built-in drum), a double-click in the browser
 //! (into the selected slot, the one with the blinking light), or dragging from the browser or
@@ -25,6 +26,19 @@ pub enum Action {
     Load(usize, Source),
     PickFiles(usize),
     PickFolder(usize),
+    /// The same for a pre-hit layer.
+    SelectPre(usize),
+    LoadPre(usize, Source),
+    PickPreFile(usize),
+}
+
+/// What the slot panel shows.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum View {
+    #[default]
+    Mixer,
+    Curves,
+    PreHit,
 }
 
 /// The articulation names and loaded sizes of a member's slots.
@@ -52,22 +66,30 @@ pub fn dropped_source(paths: &[PathBuf]) -> Option<Source> {
     (!wavs.is_empty()).then_some(Source::Files { paths: wavs })
 }
 
-/// The header row above the strips: the view switch, Curve Link and the all-slot buttons.
-/// Returns true when the channel changed.
-pub fn header(ui: &mut Ui, p: &Panel, c: &mut Channel, curves: &mut bool) -> Change {
+/// The header row above the strips: the view switch, Curve Link and the all-slot buttons
+/// (the pre-hit's own controls in the PRE-HIT view).
+pub fn header(ui: &mut Ui, p: &Panel, c: &mut Channel, member: &Member, view: &mut View) -> Change {
     let mut ch = Change::default();
     let painter = ui.painter().clone();
     painter.text(p.pos(14.0, TOP + 12.0), Align2::LEFT_CENTER, "SLOTS", p.font(9.5), TEAL);
-    if button(ui, p.rect(58.0, TOP + 4.0, 54.0, 16.0), "MIXER", !*curves, TEAL, p.len(8.5), "Show each slot's volume, pan, tune, solo, mute and phase").clicked() {
-        *curves = false;
+    if button(ui, p.rect(58.0, TOP + 4.0, 54.0, 16.0), "MIXER", *view == View::Mixer, TEAL, p.len(8.5), "Show each slot's volume, pan, tune, solo, mute and phase").clicked() {
+        *view = View::Mixer;
     }
-    if button(ui, p.rect(114.0, TOP + 4.0, 54.0, 16.0), "CURVES", *curves, TEAL, p.len(8.5), "Show each slot's envelope, dynamics, velocity curve and velocity range").clicked() {
-        *curves = true;
+    if button(ui, p.rect(114.0, TOP + 4.0, 54.0, 16.0), "CURVES", *view == View::Curves, TEAL, p.len(8.5), "Show each slot's envelope, dynamics, velocity curve and velocity range").clicked() {
+        *view = View::Curves;
     }
-    if *curves {
-        painter.text(p.pos(190.0, TOP + 12.0), Align2::LEFT_CENTER, "CURVE LINK", p.font(8.5), LABEL);
+    if button(ui, p.rect(170.0, TOP + 4.0, 62.0, 16.0), "   PRE-HIT", *view == View::PreHit, ORANGE, p.len(8.5), "Pre-hit: up to two sounds that end on each hit (a reversed sample builds up into it)").clicked() {
+        *view = View::PreHit;
+    }
+    // Lit while a pre-hit plays (and adds latency)
+    led(&painter, p.pos(180.0, TOP + 12.0), p.len(3.0), ORANGE, if super::prehit::active(c) { 1.0 } else { 0.0 });
+    if *view == View::PreHit {
+        return super::prehit::header(ui, p, c, member);
+    }
+    if *view == View::Curves {
+        painter.text(p.pos(242.0, TOP + 12.0), Align2::LEFT_CENTER, "CURVE LINK", p.font(8.5), LABEL);
         let items: [(&str, &str); 6] = [("A", "attack"), ("S", "sustain"), ("R", "release"), ("DYN", "dynamics"), ("VEL", "velocity"), ("RANGE", "range")];
-        let mut x = 252.0;
+        let mut x = 302.0;
         for (label, what) in items {
             let w = if label.len() > 2 { 40.0 } else { 22.0 };
             let lit = match what {

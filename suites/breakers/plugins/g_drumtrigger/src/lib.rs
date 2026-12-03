@@ -20,6 +20,7 @@ mod library;
 mod midifile;
 mod model;
 mod params;
+mod prehit;
 mod presets;
 mod session;
 
@@ -96,6 +97,14 @@ fn demo_channel(c: &mut model::Channel) {
     c.suppression = 35.0;
     c.gate = true;
     c.midi_out_note = 38;
+    c.prehit.layers[0].source = Source::Builtin { id: "pre-reverse-snare".into() };
+    c.prehit.layers[0].stretch = true;
+    c.prehit.layers[0].length_ms = 320.0;
+    c.prehit.layers[0].fade_in = 20.0;
+    c.prehit.layers[1].source = Source::Builtin { id: "clap".into() };
+    c.prehit.layers[1].reverse = true;
+    c.prehit.layers[1].pitch = -5.0;
+    c.prehit.layers[1].volume_db = -6.0;
 }
 
 impl Default for GDrumTrigger {

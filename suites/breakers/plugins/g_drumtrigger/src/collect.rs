@@ -42,6 +42,7 @@ pub struct Request {
 
 pub struct Change {
     pub uid: u64,
+    /// A slot, or `SLOTS + k` for pre-hit layer `k` (see `Channel::source_at`).
     pub slot: usize,
     pub old: Source,
     pub new: Source,
@@ -156,8 +157,8 @@ fn plan(req: &Request, root: &Path) -> Plan {
     let mut plan = Plan { work: Vec::new(), changes: Vec::new(), errors: Vec::new(), taken: Vec::new(), done: Vec::new() };
     for c in &req.channels {
         let track = root.join(crate::midifile::safe_name(&c.name));
-        for (i, slot) in c.slots.iter().enumerate() {
-            let old = &slot.source;
+        for i in 0..c.source_count() {
+            let old = c.source_at(i);
             if old.is_empty() || (matches!(old, Source::Builtin { .. }) && !req.builtins) {
                 continue;
             }
@@ -168,7 +169,7 @@ fn plan(req: &Request, root: &Path) -> Plan {
                 }
                 continue;
             }
-            let where_ = || format!("{} slot {}", c.name, i + 1);
+            let where_ = || format!("{} {}", c.name, Channel::place_name(i));
             let new = match old {
                 Source::Empty => continue,
                 Source::Builtin { id } => {
@@ -341,8 +342,9 @@ pub fn run(req: Request, progress: &Progress) -> Outcome {
         .iter()
         .map(|c| {
             let mut c = c.clone();
-            for ch in out.changes.iter().filter(|ch| ch.uid == c.uid) {
-                c.slots[ch.slot].source = ch.new.clone();
+            let uid = c.uid;
+            for ch in out.changes.iter().filter(|ch| ch.uid == uid) {
+                *c.source_at_mut(ch.slot) = ch.new.clone();
             }
             c
         })
@@ -433,7 +435,7 @@ mod tests {
         // Collecting the switched session leaves the copies where they are
         let mut switched = snare.clone();
         for ch in out.changes.iter().filter(|c| c.uid == 1) {
-            switched.slots[ch.slot].source = ch.new.clone();
+            *switched.source_at_mut(ch.slot) = ch.new.clone();
         }
         let third = run(Request { channels: vec![switched], session_file: false, ..req(false) }, &Progress::default());
         assert!(third.changes.is_empty() && third.copied == 0 && third.kept == 0);

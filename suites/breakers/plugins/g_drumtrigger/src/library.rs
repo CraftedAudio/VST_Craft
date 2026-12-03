@@ -376,7 +376,14 @@ pub fn find_in(missing: &Path, bases: &[PathBuf]) -> Option<PathBuf> {
 pub fn load(source: &Source, sample_rate: f32, bases: &[PathBuf]) -> Result<Loaded, String> {
     match source {
         Source::Empty => Err("Empty".into()),
-        Source::Builtin { id } => Drum::from_id(id).map(|d| Loaded { instrument: load_builtin(d, sample_rate), found: None }).ok_or_else(|| format!("Unknown built-in drum {id}")),
+        Source::Builtin { id } => {
+            if let Some(d) = Drum::from_id(id) {
+                return Ok(Loaded { instrument: load_builtin(d, sample_rate), found: None });
+            }
+            let b = crate::prehit::Builtin::from_id(id).ok_or_else(|| format!("Unknown built-in sound {id}"))?;
+            let take = b.render(sample_rate);
+            Ok(Loaded { instrument: Instrument { articulations: vec![Articulation { name: "Pre-hit".into(), layers: vec![Layer { loudness_db: 0.0, takes: vec![take] }] }] }, found: None })
+        }
         Source::Folder { path } => {
             let p = PathBuf::from(path);
             if p.is_dir() {

@@ -7,12 +7,13 @@
 //! - Each instance's audio thread writes what its detector sees into a [`Display`] ring, so any
 //!   window can draw any channel.
 //! - One loader thread loads instruments (WAV folders, one-shots, built-ins) for every instance,
-//!   and frees what the audio threads are done with.
+//!   renders the pre-hit layers, and frees what the audio threads are done with.
 //!
 //! The VST3 and CLAP builds are separate libraries, so they keep separate sessions.
 
 use crate::library::{self, Instrument};
-use crate::model::{Channel, Source, SLOTS};
+use crate::model::{Channel, PreRender, Source, PRE_LAYERS, SLOTS};
+use crate::prehit::PreSample;
 use atomic_float::AtomicF32;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -312,6 +313,13 @@ pub struct Member {
     pub status: Mutex<[SlotStatus; SLOTS]>,
     /// Instruments the audio thread is done with (freed by the loader thread).
     pub trash: Mutex<rtrb::Consumer<Arc<Instrument>>>,
+    /// Rendered pre-hit layers for the audio thread, and a version.
+    pub pre_loaded: Mutex<[Option<Arc<PreSample>>; PRE_LAYERS]>,
+    pub pre_rev: AtomicU64,
+    /// What each pre-hit layer's render was asked for, and how it went.
+    pre_requested: Mutex<[PreRender; PRE_LAYERS]>,
+    pub pre_status: Mutex<[SlotStatus; PRE_LAYERS]>,
+    pub pre_trash: Mutex<rtrb::Consumer<Arc<PreSample>>>,
     /// The browser's audition sound.
     pub audition: Mutex<Option<Arc<Instrument>>>,
     pub audition_rev: AtomicU64,
@@ -327,6 +335,8 @@ pub struct Member {
     /// for (samples), the largest block seen, whether the host plays, whether a side chain is
     /// connected, and whether bleed references arrived too late recently.
     pub latency: AtomicU32,
+    /// The part of the latency the pre-hit adds (samples).
+    pub pre_latency: AtomicU32,
     pub wait: AtomicU32,
     pub block: AtomicU32,
     pub playing: AtomicBool,
@@ -340,6 +350,7 @@ pub struct Member {
 /// The audio thread's ends of a member's queues.
 pub struct AudioEnds {
     pub trash: rtrb::Producer<Arc<Instrument>>,
+    pub pre_trash: rtrb::Producer<Arc<PreSample>>,
     pub capture: rtrb::Producer<CaptureEvent>,
 }
 
@@ -393,6 +404,8 @@ struct Job {
     slot: usize,
     source: Source,
     audition: bool,
+    /// A pre-hit layer's render (`slot` is the layer).
+    pre: Option<PreRender>,
 }
 
 pub struct Registry {
@@ -445,6 +458,7 @@ impl Registry {
     /// Adds an instance to the session.
     pub fn join(self: &Arc<Self>, state: Arc<RwLock<Channel>>) -> (Arc<Member>, AudioEnds) {
         let (trash_p, trash_c) = rtrb::RingBuffer::new(64);
+        let (pre_trash_p, pre_trash_c) = rtrb::RingBuffer::new(64);
         let (cap_p, cap_c) = rtrb::RingBuffer::new(4096);
         {
             let mut st = write(&state);
@@ -468,6 +482,11 @@ impl Registry {
             requested: Mutex::new(Default::default()),
             status: Mutex::new(Default::default()),
             trash: Mutex::new(trash_c),
+            pre_loaded: Mutex::new(Default::default()),
+            pre_rev: AtomicU64::new(0),
+            pre_requested: Mutex::new(Default::default()),
+            pre_status: Mutex::new(Default::default()),
+            pre_trash: Mutex::new(pre_trash_c),
             audition: Mutex::new(None),
             audition_rev: AtomicU64::new(0),
             pad: AtomicU32::new(0),
@@ -476,6 +495,7 @@ impl Registry {
             hits: AtomicU64::new(0),
             host_name: Mutex::new(None),
             latency: AtomicU32::new(0),
+            pre_latency: AtomicU32::new(0),
             wait: AtomicU32::new(0),
             block: AtomicU32::new(0),
             playing: AtomicBool::new(false),
@@ -504,7 +524,7 @@ impl Registry {
                 self.start_loader(&mut loader);
             }
         }
-        (member, AudioEnds { trash: trash_p, capture: cap_p })
+        (member, AudioEnds { trash: trash_p, pre_trash: pre_trash_p, capture: cap_p })
     }
 
     /// Called when an instance's saved state was restored (its uid may have changed).
@@ -521,6 +541,7 @@ impl Registry {
         write(&member.state).normalize();
         member.uid.store(read(&member.state).uid, Ordering::Relaxed);
         *lock(&member.requested) = Default::default();
+        *lock(&member.pre_requested) = Default::default();
         self.touch(member);
         self.members_rev.fetch_add(1, Ordering::AcqRel);
     }
@@ -646,7 +667,7 @@ impl Registry {
                     member.inst_rev.fetch_add(1, Ordering::AcqRel);
                 } else {
                     lock(&member.status)[i] = SlotStatus::Loading;
-                    lock(&self.jobs).push_back(Job { member: Arc::downgrade(member), slot: i, source, audition: false });
+                    lock(&self.jobs).push_back(Job { member: Arc::downgrade(member), slot: i, source, audition: false, pre: None });
                     queued = true;
                 }
             } else if let Some(inst) = lock(&member.loaded)[i].clone() {
@@ -658,6 +679,31 @@ impl Registry {
             }
         }
         drop(requested);
+        // Pre-hit layers: rendered again whenever their source or shape changes
+        let pre: Vec<PreRender> = read(&member.state).prehit.layers.iter().map(|l| l.render_key()).collect();
+        let mut requested = lock(&member.pre_requested);
+        for (k, key) in pre.into_iter().enumerate().take(PRE_LAYERS) {
+            if requested[k] == key {
+                continue;
+            }
+            let new_source = requested[k].source != key.source;
+            requested[k] = key.clone();
+            if key.source.is_empty() {
+                lock(&member.pre_loaded)[k] = None;
+                lock(&member.pre_status)[k] = SlotStatus::Empty;
+                member.pre_rev.fetch_add(1, Ordering::AcqRel);
+                continue;
+            }
+            if new_source {
+                lock(&member.pre_status)[k] = SlotStatus::Loading;
+            }
+            let mut jobs = lock(&self.jobs);
+            // An older render of this layer still waiting is replaced
+            jobs.retain(|j| !(j.pre.is_some() && j.slot == k && j.member.ptr_eq(&Arc::downgrade(member))));
+            jobs.push_back(Job { member: Arc::downgrade(member), slot: k, source: key.source.clone(), audition: false, pre: Some(key) });
+            queued = true;
+        }
+        drop(requested);
         if queued {
             self.wake.notify_all();
         }
@@ -665,7 +711,7 @@ impl Registry {
 
     /// Loads a sound for the browser's audition and plays it once loaded.
     pub fn audition(&self, member: &Arc<Member>, source: Source) {
-        lock(&self.jobs).push_back(Job { member: Arc::downgrade(member), slot: 0, source, audition: true });
+        lock(&self.jobs).push_back(Job { member: Arc::downgrade(member), slot: 0, source, audition: true, pre: None });
         self.wake.notify_all();
     }
 
@@ -684,6 +730,8 @@ impl Registry {
                     }
                 }
             }
+            // Pre-hits are rendered at the session's rate
+            *lock(&m.pre_requested) = Default::default();
             self.sync(&m);
         }
     }
@@ -725,6 +773,14 @@ impl Registry {
                         retried += 1;
                     }
                 }
+                let status = lock(&m.pre_status).clone();
+                let mut req = lock(&m.pre_requested);
+                for k in 0..PRE_LAYERS {
+                    if matches!(status[k], SlotStatus::Missing(_) | SlotStatus::Error(_)) {
+                        req[k] = PreRender::default();
+                        retried += 1;
+                    }
+                }
             }
             self.sync(&m);
         }
@@ -760,6 +816,10 @@ impl Registry {
 
     fn run_job(&self, job: Job) {
         let Some(member) = job.member.upgrade() else { return };
+        if let Some(key) = job.pre {
+            self.run_pre_job(&member, job.slot, key);
+            return;
+        }
         if job.audition {
             if let Ok((inst, _)) = self.get_instrument(&job.source) {
                 let old = lock(&member.audition).replace(inst);
@@ -800,12 +860,55 @@ impl Registry {
         }
     }
 
+    /// Renders a pre-hit layer from the loudest hit of its source.
+    fn run_pre_job(&self, member: &Arc<Member>, k: usize, key: PreRender) {
+        if lock(&member.pre_requested)[k] != key {
+            return;
+        }
+        let result = self.get_instrument(&key.source).and_then(|(inst, found)| {
+            let sample = inst.articulations.first().and_then(|a| a.layers.last()).and_then(|l| l.takes.first()).ok_or_else(|| "No samples".to_owned())?;
+            let sr = self.sample_rate.load(Ordering::Relaxed);
+            Ok((crate::prehit::render(&key, sample, sr), found))
+        });
+        let mut requested = lock(&member.pre_requested);
+        if requested[k] != key {
+            return;
+        }
+        match result {
+            Ok((rendered, found)) => {
+                if let Some(found) = found {
+                    // A moved file was found: the channel remembers its new place
+                    requested[k].source = found.clone();
+                    let mut st = write(&member.state);
+                    if st.prehit.layers[k].source == key.source {
+                        st.prehit.layers[k].source = found;
+                    }
+                }
+                drop(requested);
+                let old = lock(&member.pre_loaded)[k].replace(Arc::new(rendered));
+                drop(old);
+                lock(&member.pre_status)[k] = SlotStatus::Ready;
+            }
+            Err(e) => {
+                drop(requested);
+                lock(&member.pre_status)[k] = if let Some(name) = e.strip_prefix("Missing: ") { SlotStatus::Missing(name.to_owned()) } else { SlotStatus::Error(e) };
+                lock(&member.pre_loaded)[k] = None;
+            }
+        }
+        member.pre_rev.fetch_add(1, Ordering::AcqRel);
+    }
+
     /// Frees instruments the audio threads gave back, and collects captured MIDI.
     fn housekeeping(&self) {
         for m in read(&self.members).iter() {
             let mut t = lock(&m.trash);
             while let Ok(inst) = t.pop() {
                 drop(inst);
+            }
+            drop(t);
+            let mut t = lock(&m.pre_trash);
+            while let Ok(s) = t.pop() {
+                drop(s);
             }
             drop(t);
             m.drain_capture();

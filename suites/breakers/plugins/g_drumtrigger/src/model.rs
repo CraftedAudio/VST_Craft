@@ -34,7 +34,11 @@ impl Source {
     pub fn name(&self) -> String {
         match self {
             Source::Empty => String::new(),
-            Source::Builtin { id } => breakers_dsp::trigger::synth::Drum::from_id(id).map(|d| d.name().to_owned()).unwrap_or_else(|| id.clone()),
+            Source::Builtin { id } => breakers_dsp::trigger::synth::Drum::from_id(id)
+                .map(|d| d.name())
+                .or_else(|| crate::prehit::Builtin::from_id(id).map(|b| b.name()))
+                .map(str::to_owned)
+                .unwrap_or_else(|| id.clone()),
             Source::Folder { path } => file_stem(path),
             Source::Files { paths } => match paths.len() {
                 0 => String::new(),
@@ -121,6 +125,114 @@ impl Default for Slot {
     }
 }
 
+/// Pre-hit layers per channel.
+pub const PRE_LAYERS: usize = 2;
+/// The longest pre-hit (ms): also the most latency it adds.
+pub const PRE_MAX_MS: f32 = 2000.0;
+pub const PRE_MIN_MS: f32 = 10.0;
+/// Offset's range (ms either way).
+pub const PRE_OFFSET_MS: f32 = 50.0;
+
+/// What a pre-hit does when the hit before it is closer than its length.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum CloseHits {
+    /// Starts at the previous hit, with a short fade-in, still ending on its own hit.
+    #[default]
+    Fit,
+    /// Plays whole, over the previous hit.
+    Full,
+    /// Isn't played.
+    Skip,
+}
+
+/// One pre-hit layer: a sound that ends on each hit (a reversed sample builds up into it).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct PreLayer {
+    pub source: Source,
+    pub reverse: bool,
+    /// Off: the sample's own length; on: stretched (or squeezed) to `length_ms`, same pitch.
+    pub stretch: bool,
+    pub length_ms: f32,
+    /// Semitones, independent of the length.
+    pub pitch: f32,
+    /// Fades as a share of the length (0..100 %).
+    pub fade_in: f32,
+    pub fade_out: f32,
+    /// Where it ends against the hit (ms, negative = before).
+    pub offset_ms: f32,
+    pub volume_db: f32,
+    pub pan: f32,
+    /// 0..200, 100 = the slots' usual velocity-to-level curve, 0 = always full level.
+    pub dynamics: f32,
+    pub solo: bool,
+    pub mute: bool,
+    pub phase: bool,
+}
+
+impl Default for PreLayer {
+    fn default() -> Self {
+        Self {
+            source: Source::Empty,
+            reverse: false,
+            stretch: false,
+            length_ms: 250.0,
+            pitch: 0.0,
+            fade_in: 0.0,
+            fade_out: 0.0,
+            offset_ms: 0.0,
+            volume_db: 0.0,
+            pan: 0.0,
+            dynamics: 100.0,
+            solo: false,
+            mute: false,
+            phase: false,
+        }
+    }
+}
+
+impl PreLayer {
+    /// What the rendered sound depends on (the rest applies as it plays).
+    pub fn render_key(&self) -> PreRender {
+        PreRender {
+            source: self.source.clone(),
+            reverse: self.reverse,
+            length_ms: self.stretch.then_some(self.length_ms),
+            pitch: self.pitch,
+            fade_in: self.fade_in,
+            fade_out: self.fade_out,
+        }
+    }
+}
+
+/// The settings a pre-hit layer's sound is rendered with.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct PreRender {
+    pub source: Source,
+    pub reverse: bool,
+    /// None: the sample's own length.
+    pub length_ms: Option<f32>,
+    pub pitch: f32,
+    pub fade_in: f32,
+    pub fade_out: f32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct PreHit {
+    /// Off: no pre-hit and no latency for it, whatever is loaded.
+    pub on: bool,
+    pub close: CloseHits,
+    pub layers: Vec<PreLayer>,
+}
+
+impl Default for PreHit {
+    fn default() -> Self {
+        Self { on: true, close: CloseHits::Fit, layers: vec![PreLayer::default(); PRE_LAYERS] }
+    }
+}
+
 /// Curve Link: which curve controls move together on all eight slots.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
 #[serde(default)]
@@ -181,6 +293,7 @@ pub struct Channel {
 
     pub slots: Vec<Slot>,
     pub link: Link,
+    pub prehit: PreHit,
 
     /// The folder this channel's samples were last collected into ("" = never). Saved with
     /// the project; also searched for missing samples.
@@ -234,6 +347,7 @@ impl Default for Channel {
             midi_out_note: 36,
             slots: vec![Slot::default(); SLOTS],
             link: Link::default(),
+            prehit: PreHit::default(),
             collect_dir: String::new(),
         }
     }
@@ -273,16 +387,63 @@ impl Channel {
             s.range_lo = s.range_lo.clamp(0.0, 127.0);
             s.range_hi = s.range_hi.clamp(s.range_lo, 127.0);
         }
+        self.prehit.layers.resize(PRE_LAYERS, PreLayer::default());
+        let fin = |v: f32, lo: f32, hi: f32, d: f32| if v.is_finite() { v.clamp(lo, hi) } else { d };
+        for l in &mut self.prehit.layers {
+            l.length_ms = fin(l.length_ms, PRE_MIN_MS, PRE_MAX_MS, 250.0);
+            l.pitch = fin(l.pitch, -24.0, 24.0, 0.0);
+            l.fade_in = fin(l.fade_in, 0.0, 100.0, 0.0);
+            l.fade_out = fin(l.fade_out, 0.0, 100.0, 0.0);
+            l.offset_ms = fin(l.offset_ms, -PRE_OFFSET_MS, PRE_OFFSET_MS, 0.0);
+            l.volume_db = fin(l.volume_db, -60.0, 12.0, 0.0);
+            l.pan = fin(l.pan, -100.0, 100.0, 0.0);
+            l.dynamics = fin(l.dynamics, 0.0, 200.0, 100.0);
+        }
     }
 
+    /// Solo covers the slots and the pre-hit layers together.
     pub fn any_solo(&self) -> bool {
-        self.slots.iter().any(|s| s.solo)
+        self.slots.iter().any(|s| s.solo) || self.prehit.layers.iter().any(|l| l.solo)
     }
 
     /// Whether a slot is heard (mute and solo).
     pub fn audible(&self, i: usize) -> bool {
         let s = &self.slots[i];
         !s.mute && (!self.any_solo() || s.solo)
+    }
+
+    /// Whether a pre-hit layer is heard (the pre-hit's switch, mute and solo).
+    pub fn pre_audible(&self, k: usize) -> bool {
+        let l = &self.prehit.layers[k];
+        self.prehit.on && !self.listen_only && !l.mute && !l.source.is_empty() && (!self.any_solo() || l.solo)
+    }
+
+    /// Every sound source: the slots, then the pre-hit layers (index `SLOTS + k`).
+    pub fn source_count(&self) -> usize {
+        self.slots.len() + self.prehit.layers.len()
+    }
+
+    pub fn source_at(&self, i: usize) -> &Source {
+        match i.checked_sub(self.slots.len()) {
+            None => &self.slots[i].source,
+            Some(k) => &self.prehit.layers[k].source,
+        }
+    }
+
+    pub fn source_at_mut(&mut self, i: usize) -> &mut Source {
+        match i.checked_sub(self.slots.len()) {
+            None => &mut self.slots[i].source,
+            Some(k) => &mut self.prehit.layers[k].source,
+        }
+    }
+
+    /// "slot 3" or "pre-hit 1", for messages.
+    pub fn place_name(i: usize) -> String {
+        if i < SLOTS {
+            format!("slot {}", i + 1)
+        } else {
+            format!("pre-hit {}", i - SLOTS + 1)
+        }
     }
 }
 
@@ -307,6 +468,20 @@ pub struct AudioSettings {
     pub midi_out_channel: u8,
     pub midi_out_note: u8,
     pub slots: [SlotAudio; SLOTS],
+    pub pre: [PreAudio; PRE_LAYERS],
+    pub pre_close: CloseHits,
+}
+
+/// A pre-hit layer's settings that apply as it plays.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct PreAudio {
+    pub audible: bool,
+    pub gain: f32,
+    pub left: f32,
+    pub right: f32,
+    pub phase: bool,
+    pub dynamics: f32,
+    pub offset_ms: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -355,6 +530,11 @@ impl AudioSettings {
                 range_hi: s.range_hi,
             };
         }
+        let mut pre = [PreAudio::default(); PRE_LAYERS];
+        for (k, l) in c.prehit.layers.iter().take(PRE_LAYERS).enumerate() {
+            let (left, right) = pan_gains(l.pan);
+            pre[k] = PreAudio { audible: c.pre_audible(k), gain: breakers_dsp::trigger::gain(l.volume_db), left, right, phase: l.phase, dynamics: l.dynamics, offset_ms: l.offset_ms };
+        }
         Self {
             listen_only: c.listen_only,
             detector: breakers_dsp::trigger::DetectorSettings {
@@ -381,8 +561,16 @@ impl AudioSettings {
             midi_out_channel: c.midi_out_channel,
             midi_out_note: c.midi_out_note,
             slots,
+            pre,
+            pre_close: c.prehit.close,
         }
     }
+}
+
+/// Constant-power pan gains, unity at the center.
+pub fn pan_gains(pan: f32) -> (f32, f32) {
+    let a = (pan / 100.0 + 1.0) * std::f32::consts::FRAC_PI_4;
+    (a.cos() * std::f32::consts::SQRT_2, a.sin() * std::f32::consts::SQRT_2)
 }
 
 /// A new unique id (time-based, never 0).

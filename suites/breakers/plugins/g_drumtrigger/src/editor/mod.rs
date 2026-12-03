@@ -7,7 +7,7 @@
 //! - Middle row: triggering (Detail, Sensitivity, ReTrigger, the detection filters, latency),
 //!   Leakage Suppression (amount, the bleed sources: other channels and the side chain) and the
 //!   gate.
-//! - Bottom: the eight slots, as a mixer or as curves.
+//! - Bottom: the eight slots, as a mixer or as curves, or the two pre-hit layers.
 //!
 //! Input, Mix, Output and Bypass are host parameters of each instance, so they can only be
 //! changed in that track's own window; everything else can be edited from any window.
@@ -15,6 +15,7 @@
 mod browser;
 mod display;
 mod kits_page;
+mod prehit;
 mod slots;
 mod widgets;
 
@@ -57,7 +58,8 @@ pub fn create(params: Arc<GDrumTriggerParams>, reg: Arc<Registry>, member: Arc<M
             gui: None,
             selected,
             slot: 0,
-            curves: false,
+            pre_sel: 0,
+            bottom: slots::View::default(),
             view: display::View::default(),
             browser: browser::Browser::new(),
             overlay: None,
@@ -104,7 +106,10 @@ pub struct GDrumTriggerEditor {
     selected: u64,
     /// The selected slot (where the browser's double-click loads).
     slot: usize,
-    curves: bool,
+    /// The selected pre-hit layer (where the browser's double-click loads in the PRE-HIT view).
+    pre_sel: usize,
+    /// What the slot panel shows.
+    bottom: slots::View,
     view: display::View,
     browser: browser::Browser,
     overlay: Option<Overlay>,
@@ -145,7 +150,8 @@ impl NiceEguiApp for GDrumTriggerEditor {
         // Debug builds only: `FP_SHOT` opens a view for screenshots
         if cfg!(debug_assertions) {
             match std::env::var("FP_SHOT").as_deref() {
-                Ok("curves") => self.curves = true,
+                Ok("curves") => self.bottom = slots::View::Curves,
+                Ok("prehit") => self.bottom = slots::View::PreHit,
                 Ok("settings") => self.overlay = Some(Overlay::Settings),
                 Ok("kits") => self.overlay = Some(Overlay::Kits),
                 Ok("browser") => self.browser.open_demo(),
@@ -225,6 +231,7 @@ impl NiceEguiApp for GDrumTriggerEditor {
             }
             for a in actions {
                 match a {
+                    browser::Action::Load(s) if self.bottom == slots::View::PreHit => self.load_pre(&member, self.pre_sel, s),
                     browser::Action::Load(s) => self.load(&member, self.slot, s),
                     browser::Action::Audition(s) => self.reg.audition(&self.own, s),
                     browser::Action::Factory(i) => {
@@ -261,16 +268,25 @@ impl NiceEguiApp for GDrumTriggerEditor {
 
         // Files from the system
         let (hovered, dropped, pointer) = ui.input(|i| (!i.raw.hovered_files.is_empty(), i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect::<Vec<PathBuf>>(), i.pointer.hover_pos()));
+        let pre_view = self.bottom == slots::View::PreHit;
         let strip_at = |q: egui::Pos2| -> Option<usize> {
             let d = (q - p.rect.min) / p.scale;
+            if pre_view {
+                return prehit::layer_at(d.x, d.y);
+            }
             (d.y >= slots::TOP + 24.0 && d.y <= 692.0 && d.x >= 8.0).then(|| (((d.x - 8.0) / 128.0) as usize).min(SLOTS - 1))
         };
 
-        merge(slots::header(ui, &p, &mut c, &mut self.curves));
+        merge(slots::header(ui, &p, &mut c, &member, &mut self.bottom));
         self.test_pad(ui, &p, &member, &c);
         let blink = (self.started.elapsed().as_millis() / 400) % 2 == 0;
         let mut actions = Vec::new();
-        merge(slots::strips(ui, &p, &mut c, &member, self.slot, self.curves, blink, if hovered { pointer } else { None }, &mut actions));
+        let file_hover = if hovered { pointer } else { None };
+        if self.bottom == slots::View::PreHit {
+            merge(prehit::layers(ui, &p, &mut c, &member, self.pre_sel, blink, file_hover, &mut actions));
+        } else {
+            merge(slots::strips(ui, &p, &mut c, &member, self.slot, self.bottom == slots::View::Curves, blink, file_hover, &mut actions));
+        }
 
         // Commit the channel's changes (one undo step per gesture)
         if ch.changed && c != before {
@@ -280,15 +296,32 @@ impl NiceEguiApp for GDrumTriggerEditor {
             self.reg.edit(&member, |x| *x = c.clone());
         }
         if !dropped.is_empty() {
-            let at = pointer.and_then(strip_at).unwrap_or(self.slot);
-            match slots::dropped_source(&dropped) {
-                Some(s) => self.load(&member, at, s),
-                None => self.say("Drop WAV files or a folder of samples on a slot"),
+            match (slots::dropped_source(&dropped), pre_view) {
+                (Some(s), true) => {
+                    let at = pointer.and_then(strip_at).unwrap_or(self.pre_sel);
+                    self.load_pre(&member, at, s);
+                }
+                (Some(s), false) => {
+                    let at = pointer.and_then(strip_at).unwrap_or(self.slot);
+                    self.load(&member, at, s);
+                }
+                (None, _) => self.say("Drop WAV files or a folder of samples on a slot"),
             }
         }
         for a in actions {
             match a {
                 slots::Action::Select(i) => self.slot = i,
+                slots::Action::SelectPre(k) => self.pre_sel = k,
+                slots::Action::LoadPre(k, s) => self.load_pre(&member, k, s),
+                slots::Action::PickPreFile(k) => {
+                    let mut d = rfd::FileDialog::new().set_title("Load a WAV file as a pre-hit").add_filter("WAV", &["wav", "WAV"]);
+                    if let Some(lib) = read(&self.reg.settings).library_dir() {
+                        d = d.set_directory(lib);
+                    }
+                    if let Some(file) = d.pick_file() {
+                        self.load_pre(&member, k, Source::Files { paths: vec![file.to_string_lossy().into_owned()] });
+                    }
+                }
                 slots::Action::Load(i, s) => self.load(&member, i, s),
                 slots::Action::PickFiles(i) => {
                     let mut d = rfd::FileDialog::new().set_title("Load WAV files (one-shots; several become velocity layers)").add_filter("WAV", &["wav", "WAV"]);
@@ -405,7 +438,7 @@ impl GDrumTriggerEditor {
                 let f = frac_at(q.x);
                 member.pad_hit(velocity(f));
                 self.pad_flash = Some((f, Instant::now()));
-                if c.slots.iter().all(|s| matches!(s.source, Source::Empty)) {
+                if c.slots.iter().all(|s| s.source.is_empty()) && c.prehit.layers.iter().all(|l| l.source.is_empty()) {
                     self.say("The slots are empty: load a sound first");
                 }
             }
@@ -426,6 +459,15 @@ impl GDrumTriggerEditor {
         });
         self.slot = slot;
         self.say(format!("Slot {}: {name}", slot + 1));
+    }
+
+    /// Loads a sound into a pre-hit layer (an undo step).
+    fn load_pre(&mut self, member: &Arc<Member>, layer: usize, source: Source) {
+        let name = source.name();
+        self.reg.checkpoint();
+        self.reg.edit(member, |c| c.prehit.layers[layer].source = source.clone());
+        self.pre_sel = layer;
+        self.say(format!("Pre-hit {}: {name}", layer + 1));
     }
 
     fn update_meters(&mut self, member: &Member, dt: f32) {
@@ -662,7 +704,14 @@ impl GDrumTriggerEditor {
             }
         }
         let lat = member.latency.load(Ordering::Relaxed);
-        p.text(&painter, 470.0, 404.0, Align2::CENTER_CENTER, &format!("{:.1} ms  /  {lat} samples", LATENCY_MS[c.latency as usize]), p.font(8.0), DIM);
+        let pre = member.pre_latency.load(Ordering::Relaxed);
+        let text = if pre > 0 {
+            let sr = member.sample_rate.load(Ordering::Relaxed).max(1.0);
+            format!("{:.1} ms + {:.1} ms pre-hit  /  {lat} samples", LATENCY_MS[c.latency as usize], pre as f32 * 1000.0 / sr)
+        } else {
+            format!("{:.1} ms  /  {lat} samples", LATENCY_MS[c.latency as usize])
+        };
+        p.text(&painter, 470.0, 404.0, Align2::CENTER_CENTER, &text, p.font(8.0), DIM);
         ch
     }
 
@@ -931,7 +980,7 @@ impl GDrumTriggerEditor {
         });
         ui.separator();
         ui.label(RichText::new("THIS CHANNEL").color(LABEL).small());
-        ui.label(RichText::new("The slots with their samples and curves, and the triggering and gate settings (not the track's bleed sources, latency or MIDI). Sample paths are also saved relative to the preset file and to the library, so a preset kept with its samples still finds them after the folder moves.").color(DIM).small());
+        ui.label(RichText::new("The slots with their samples and curves, the pre-hit layers, and the triggering and gate settings (not the track's bleed sources, latency or MIDI). Sample paths are also saved relative to the preset file and to the library, so a preset kept with its samples still finds them after the folder moves.").color(DIM).small());
         ui.add_space(4.0);
         let (mut save, mut save_as, mut open) = (false, false, false);
         ui.horizontal(|ui| {
@@ -1147,8 +1196,8 @@ impl GDrumTriggerEditor {
                 }
                 if switch {
                     for ch in &mine {
-                        if c.slots[ch.slot].source == ch.old {
-                            c.slots[ch.slot].source = ch.new.clone();
+                        if *c.source_at(ch.slot) == ch.old {
+                            *c.source_at_mut(ch.slot) = ch.new.clone();
                             switched += 1;
                         }
                     }

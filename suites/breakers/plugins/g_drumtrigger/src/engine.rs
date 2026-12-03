@@ -7,9 +7,14 @@
 //! (the input delayed by `L`) reaches the onset, so triggered samples line up with the original
 //! hits sample for sample. The wait `D` is also what lets the detector read other tracks'
 //! audio for the same moment even when the host processes those tracks after this one.
+//!
+//! Pre-hit: a pre-hit `P` samples long must start `P` samples before its hit, so the output is
+//! delayed by `P` more (`L = D + W + P`) while the detector keeps its wait `D`. A hit is then
+//! known `P` samples before the output reaches it, which is when its pre-hit starts.
 
 use crate::library::Instrument;
-use crate::model::{AudioSettings, SLOTS};
+use crate::model::{AudioSettings, CloseHits, PRE_LAYERS, PRE_MAX_MS, PRE_OFFSET_MS, SLOTS};
+use crate::prehit::PreSample;
 use crate::session::{feed, AudioEnds, CaptureEvent, Member, COL, FLAG_BLIND, FLAG_HIT, FLAG_MIDI};
 use breakers_dsp::trigger::{dynamics_db, velocity_curve, Detector, Gate, LATENCY_MS, MEASURE_MS};
 use std::sync::atomic::Ordering;
@@ -17,7 +22,10 @@ use std::sync::Arc;
 
 const VOICES: usize = 96;
 const VOICES_PER_SLOT: usize = 8;
-const MAX_EVENTS: usize = 64;
+const MAX_EVENTS: usize = 256;
+const PRE_VOICES: usize = 16;
+/// A pre-hit started late (after the previous hit, or cut short) fades in over this long.
+const PRE_LATE_FADE_S: f32 = 0.005;
 /// The audition voices' slot number.
 const AUDITION: u8 = SLOTS as u8;
 /// MIDI notes sent for hits last this long (seconds).
@@ -56,6 +64,8 @@ enum Kind {
     /// From the editor's test pad: plays at once (no MIDI out, no capture, no display mark).
     Pad,
     Audition,
+    /// A pre-hit layer's sound starting (`layer`, `skip` samples into it).
+    Pre,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -63,6 +73,24 @@ struct Event {
     at: u64,
     velocity: f32,
     kind: Kind,
+    layer: u8,
+    skip: u32,
+}
+
+#[derive(Clone, Copy, Default)]
+struct PreVoice {
+    active: bool,
+    layer: u8,
+    pos: f64,
+    step: f64,
+    gain_l: f32,
+    gain_r: f32,
+    /// Fade-in when started late (1 = none).
+    env: f32,
+    env_step: f32,
+    /// A stolen voice fading out quickly.
+    fade: f32,
+    started: u64,
 }
 
 /// Per-block information from the host.
@@ -99,8 +127,10 @@ pub struct Engine {
     pub member: Arc<Member>,
     ends: AudioEnds,
     sr: f32,
-    /// Latency, wait for references and measuring window (samples).
+    /// Latency, wait for references and measuring window (samples). `latency` includes the
+    /// pre-hit's `pre_ahead`.
     latency: usize,
+    pre_ahead: usize,
     wait: usize,
     measure: usize,
     /// Align: the samples' shift against the original hits (samples, negative = earlier). An
@@ -121,6 +151,11 @@ pub struct Engine {
     note_offs: [(u64, u8, u8); 32],
     n_offs: usize,
     voices: [Voice; VOICES],
+    pre_voices: [PreVoice; PRE_VOICES],
+    pre: [Option<Arc<PreSample>>; PRE_LAYERS],
+    pre_rev: u64,
+    /// When the last hit's samples start (for pre-hits that would reach back over it).
+    last_hit: Option<u64>,
     instruments: [Option<Arc<Instrument>>; SLOTS],
     art: [usize; SLOTS],
     audition: Option<Arc<Instrument>>,
@@ -148,6 +183,7 @@ impl Engine {
             ends,
             sr: 48_000.0,
             latency: 0,
+            pre_ahead: 0,
             wait: 0,
             measure: 1,
             align: 0,
@@ -166,6 +202,10 @@ impl Engine {
             note_offs: [(0, 0, 0); 32],
             n_offs: 0,
             voices: [Voice::default(); VOICES],
+            pre_voices: [PreVoice::default(); PRE_VOICES],
+            pre: Default::default(),
+            pre_rev: u64::MAX,
+            last_hit: None,
             instruments: Default::default(),
             art: [0; SLOTS],
             audition: None,
@@ -190,7 +230,7 @@ impl Engine {
     /// Prepares for a sample rate and largest block (allocates; not on the audio thread).
     pub fn activate(&mut self, sr: f32, max_block: usize) {
         self.sr = sr;
-        let longest = (LATENCY_MS[2] * 0.001 * sr) as usize + 4;
+        let longest = ((LATENCY_MS[2] + PRE_MAX_MS + PRE_OFFSET_MS) * 0.001 * sr) as usize + 4;
         let size = (longest + 1).next_power_of_two();
         self.mask = size - 1;
         self.dry = vec![[0.0; 2]; size];
@@ -216,6 +256,10 @@ impl Engine {
         for v in self.voices.iter_mut() {
             v.active = false;
         }
+        for v in self.pre_voices.iter_mut() {
+            v.active = false;
+        }
+        self.last_hit = None;
         self.col_level = 0.0;
         self.col_sup = 0.0;
         self.col_flags = 0;
@@ -229,15 +273,33 @@ impl Engine {
         self.latency as u32
     }
 
+    /// A pre-hit layer's length at this rate (samples).
+    fn pre_len(&self, k: usize) -> usize {
+        self.pre[k].as_ref().map_or(0, |p| (p.len() as f64 * self.sr as f64 / p.rate as f64).ceil() as usize)
+    }
+
+    /// How far ahead the heard pre-hit layers start (samples).
+    fn pre_ahead_now(&self) -> usize {
+        (0..PRE_LAYERS)
+            .filter(|&k| self.settings.pre[k].audible && self.pre[k].is_some())
+            .map(|k| (self.pre_len(k) as i64 - (self.settings.pre[k].offset_ms * 0.001 * self.sr).round() as i64).max(0) as usize)
+            .max()
+            .unwrap_or(0)
+    }
+
     fn apply_settings(&mut self, force: bool) {
         let mode = self.settings.latency as usize;
-        let latency = if self.settings.listen_only { 0 } else { ((LATENCY_MS[mode] * 0.001 * self.sr).round() as usize).min(self.mask) };
-        let measure = ((MEASURE_MS[mode] * 0.001 * self.sr) as usize).clamp(1, latency.max(1));
+        let base = if self.settings.listen_only { 0 } else { (LATENCY_MS[mode] * 0.001 * self.sr).round() as usize };
+        let pre_ahead = if self.settings.listen_only { 0 } else { self.pre_ahead_now() };
+        let latency = (base + pre_ahead).min(self.mask);
+        let pre_ahead = latency - base.min(latency);
+        let measure = ((MEASURE_MS[mode] * 0.001 * self.sr) as usize).clamp(1, base.max(1));
         // Earlier than the hit only as far as the wait allows
-        let room = latency.saturating_sub(measure) as i64;
+        let room = base.saturating_sub(measure) as i64;
         let align = ((self.settings.align_ms * 0.001 * self.sr).round() as i64).max(-room);
         if force || latency != self.latency || measure != self.measure || align != self.align {
             self.latency = latency;
+            self.pre_ahead = pre_ahead;
             self.measure = measure;
             self.align = align;
             self.wait = (room + align.min(0)) as usize;
@@ -246,6 +308,7 @@ impl Engine {
         self.detector.set(self.settings.detector);
         self.gate.set(self.settings.gate_attack_ms, self.settings.gate_hold_ms, self.settings.gate_release_ms);
         self.member.latency.store(self.latency as u32, Ordering::Relaxed);
+        self.member.pre_latency.store(self.pre_ahead as u32, Ordering::Relaxed);
         self.member.wait.store(self.wait as u32, Ordering::Relaxed);
     }
 
@@ -308,6 +371,33 @@ impl Engine {
                 self.inst_rev = inst_rev;
             }
         }
+        let pre_rev = member.pre_rev.load(Ordering::Acquire);
+        if pre_rev != self.pre_rev {
+            let loaded = member.pre_loaded.try_lock();
+            if let Ok(loaded) = loaded {
+                for k in 0..PRE_LAYERS {
+                    let same = match (&self.pre[k], &loaded[k]) {
+                        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                        (None, None) => true,
+                        _ => false,
+                    };
+                    if !same {
+                        for v in self.pre_voices.iter_mut().filter(|v| v.active && v.layer as usize == k) {
+                            v.active = false;
+                        }
+                        let old = std::mem::replace(&mut self.pre[k], loaded[k].clone());
+                        if let Some(old) = old {
+                            if let Err(rtrb::PushError::Full(old)) = self.ends.pre_trash.push(old) {
+                                std::mem::forget(old);
+                            }
+                        }
+                    }
+                }
+                drop(loaded);
+                self.pre_rev = pre_rev;
+                self.apply_settings(false);
+            }
+        }
         let arev = member.audition_rev.load(Ordering::Acquire);
         if arev != self.audition_rev {
             let new = member.audition.try_lock().ok().map(|a| a.clone());
@@ -319,13 +409,14 @@ impl Engine {
                 self.discard(old);
                 self.audition_rev = arev;
                 if self.audition.is_some() {
-                    self.schedule(Event { at: self.n, velocity: 0.85, kind: Kind::Audition });
+                    self.schedule(Event { at: self.n, velocity: 0.85, kind: Kind::Audition, ..Default::default() });
                 }
             }
         }
         let pad = f32::from_bits(member.pad.swap(0, Ordering::AcqRel));
         if pad > 0.0 && !self.settings.listen_only {
-            self.schedule(Event { at: self.n, velocity: pad, kind: Kind::Pad });
+            // Late enough for the pre-hit to lead into it
+            self.schedule_hit(self.n + self.pre_ahead as u64, pad, Kind::Pad);
         }
     }
 
@@ -350,6 +441,99 @@ impl Engine {
         }
         self.events[i] = e;
         self.n_events += 1;
+    }
+
+    /// Schedules a hit's samples at `at`, and its pre-hit layers ending on it.
+    fn schedule_hit(&mut self, at: u64, velocity: f32, kind: Kind) {
+        self.schedule(Event { at, velocity, kind, ..Default::default() });
+        let prev = self.last_hit.filter(|&p| p < at);
+        self.last_hit = Some(at);
+        for k in 0..PRE_LAYERS {
+            let a = self.settings.pre[k];
+            let len = self.pre_len(k) as i64;
+            if !a.audible || len == 0 {
+                continue;
+            }
+            let end = at as i64 + (a.offset_ms * 0.001 * self.sr).round() as i64;
+            let start = end - len;
+            let mut from = start;
+            if let Some(p) = prev {
+                if start < p as i64 {
+                    match self.settings.pre_close {
+                        CloseHits::Full => {}
+                        CloseHits::Skip => continue,
+                        CloseHits::Fit => from = p as i64,
+                    }
+                }
+            }
+            // Never in the past (the latency may just have grown)
+            from = from.max(self.n as i64);
+            if from >= end {
+                continue;
+            }
+            self.schedule(Event { at: from as u64, velocity, kind: Kind::Pre, layer: k as u8, skip: (from - start) as u32 });
+        }
+    }
+
+    /// Starts a pre-hit layer's sound.
+    fn start_pre(&mut self, layer: usize, velocity: f32, skip: u32) {
+        let Some(sample) = self.pre[layer].as_ref() else { return };
+        let a = self.settings.pre[layer];
+        let step = sample.rate as f64 / self.sr as f64;
+        let level = breakers_dsp::trigger::gain(dynamics_db(velocity, a.dynamics)) * a.gain * if a.phase { -1.0 } else { 1.0 };
+        let k = self.pre_voices.iter().position(|v| !v.active).unwrap_or_else(|| (0..PRE_VOICES).min_by_key(|&k| self.pre_voices[k].started).unwrap_or(0));
+        let late = skip > 0;
+        self.pre_voices[k] = PreVoice {
+            active: true,
+            layer: layer as u8,
+            pos: skip as f64 * step,
+            step,
+            gain_l: level * a.left,
+            gain_r: level * a.right,
+            env: if late { 0.0 } else { 1.0 },
+            env_step: 1.0 / (PRE_LATE_FADE_S * self.sr).max(1.0),
+            fade: 0.0,
+            started: self.n,
+        };
+    }
+
+    /// The pre-hit voices' next sample.
+    #[inline]
+    fn pre_next(&mut self) -> (f32, f32) {
+        let mut l = 0.0;
+        let mut r = 0.0;
+        let fade_step = 1.0 / (0.003 * self.sr);
+        for v in self.pre_voices.iter_mut().filter(|v| v.active) {
+            let Some(sample) = self.pre[v.layer as usize].as_deref() else {
+                v.active = false;
+                continue;
+            };
+            let i = v.pos as usize;
+            let len = sample.len();
+            if i >= len {
+                v.active = false;
+                continue;
+            }
+            let (x0, x1) = (sample.frame(i), sample.frame((i + 1).min(len - 1)));
+            let f = (v.pos - i as f64) as f32;
+            let sl = x0.0 + (x1.0 - x0.0) * f;
+            let sr = x0.1 + (x1.1 - x0.1) * f;
+            let mut g = v.env;
+            if v.env < 1.0 {
+                v.env = (v.env + v.env_step).min(1.0);
+            }
+            if v.fade > 0.0 {
+                v.fade -= fade_step;
+                if v.fade <= 0.0 {
+                    v.active = false;
+                }
+                g *= v.fade.max(0.0);
+            }
+            l += sl * v.gain_l * g;
+            r += sr * v.gain_r * g;
+            v.pos += v.step;
+        }
+        (l, r)
     }
 
     fn schedule_gate(&mut self, at: u64) {
@@ -562,7 +746,7 @@ impl Engine {
                 let e = notes_in[note_idx];
                 note_idx += 1;
                 if s.midi_in && !s.listen_only && (s.midi_in_channel == 0 || s.midi_in_channel == e.channel) && e.note == s.midi_in_note {
-                    self.schedule(Event { at: n + l_lat, velocity: e.velocity, kind: Kind::Midi });
+                    self.schedule_hit(n + l_lat, e.velocity, Kind::Midi);
                 }
             }
 
@@ -618,7 +802,7 @@ impl Engine {
                     // When the delayed output reaches the hit, then moved by Align
                     let orig = h.onset + (l_lat - wait);
                     let at = (orig as i64 + self.align).max(0) as u64;
-                    self.schedule(Event { at: at.max(n), velocity: h.velocity, kind: Kind::Hit });
+                    self.schedule_hit(at.max(n), h.velocity, Kind::Hit);
                     if s.gate {
                         self.schedule_gate(orig.saturating_sub(pre).max(n));
                     }
@@ -652,6 +836,7 @@ impl Engine {
                 self.n_events -= 1;
                 match e.kind {
                     Kind::Audition => self.trigger(e.velocity, true),
+                    Kind::Pre => self.start_pre(e.layer as usize, e.velocity, e.skip),
                     Kind::Hit | Kind::Midi | Kind::Pad => {
                         self.trigger(e.velocity, false);
                         self.member.hits.fetch_add(1, Ordering::Relaxed);
@@ -690,7 +875,10 @@ impl Engine {
             // Output: the input delayed by the latency, gated, mixed with the samples
             let d = if n >= l_lat { self.dry[(n - l_lat) as usize & mask] } else { [0.0; 2] };
             let gate = if s.gate && !s.listen_only { self.gate.next() } else { 1.0 };
-            let (vl, vr, al, ar) = self.voices_next();
+            let (mut vl, mut vr, al, ar) = self.voices_next();
+            let (pl, pr) = self.pre_next();
+            vl += pl;
+            vr += pr;
             let mx = if s.listen_only { 0.0 } else { mix.get(i).copied().unwrap_or(1.0) };
             let g_out = output.get(i).copied().unwrap_or(1.0);
             self.bypass_mix += (bypass_target - self.bypass_mix).clamp(-bypass_step, bypass_step);
@@ -834,6 +1022,82 @@ mod tests {
                 }
                 crate::session::registry().leave(&e.member);
             }
+        }
+    }
+
+    /// An engine whose only sound is a pre-hit (the tone riser), waiting for it to render.
+    fn pre_engine(close: CloseHits) -> Engine {
+        let mut e = engine(|c| {
+            c.slots[0].source = Source::Empty;
+            c.prehit.layers[0].source = Source::Builtin { id: "pre-tone-riser".into() };
+            c.prehit.close = close;
+        });
+        for _ in 0..500 {
+            if crate::session::lock(&e.member.pre_loaded)[0].is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        // The first block picks the render up (and the latency with it)
+        run(&mut e, &[0.0; 512], None, false);
+        e
+    }
+
+    #[test]
+    fn a_pre_hit_ends_on_its_hit() {
+        let mut e = pre_engine(CloseHits::Fit);
+        let base = (LATENCY_MS[2] * 0.001 * SR).round() as usize;
+        let pre = e.member.pre_latency.load(Ordering::Relaxed) as usize;
+        // The riser is 400 ms, less its first few (silent) ms
+        assert!(pre as f32 > 0.37 * SR && pre as f32 <= 0.4 * SR + 1.0, "{pre}");
+        let lat = e.latency() as usize;
+        assert_eq!(lat, base + pre);
+        let mut x = vec![0.0f32; (SR * 3.0) as usize];
+        hit(&mut x, 40_000, 0.7, 200.0);
+        let y = run(&mut e, &x, None, false);
+        let at = 40_000 + lat;
+        // Loud right up to the hit, quiet after it, and it started about 400 ms before
+        let last = y.iter().rposition(|v| v.abs() > 1e-3).unwrap() as i64;
+        let err = last - at as i64;
+        assert!((-12..=8).contains(&err), "ends {err} samples off the hit");
+        let first = y.iter().position(|v| v.abs() > 1e-4).unwrap() as i64;
+        let len = last - first;
+        assert!((len - pre as i64).abs() < 600, "plays {len} samples of {pre}");
+        crate::session::registry().leave(&e.member);
+    }
+
+    #[test]
+    fn close_hits_follow_the_switch() {
+        for close in [CloseHits::Fit, CloseHits::Full, CloseHits::Skip] {
+            let mut e = pre_engine(close);
+            let lat = e.latency() as usize;
+            // 150 ms apart: closer than the 400 ms riser
+            let mut x = vec![0.0f32; (SR * 3.0) as usize];
+            hit(&mut x, 40_000, 0.7, 200.0);
+            hit(&mut x, 47_200, 0.7, 200.0);
+            let y = run(&mut e, &x, None, false);
+            let between = y[40_000 + lat + 600..47_200 + lat - 200].iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            let before_first = y[40_000 + lat - 4_000..40_000 + lat - 3_000].iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            match close {
+                CloseHits::Skip => assert!(between < 1e-4, "skip: {between}"),
+                CloseHits::Fit => assert!(between > 0.05, "fit: {between}"),
+                CloseHits::Full => assert!(between > 0.05, "full: {between}"),
+            }
+            // Only Full reaches back over the first hit (both pre-hits play there)
+            let single = {
+                let mut e1 = pre_engine(close);
+                let mut x1 = vec![0.0f32; (SR * 3.0) as usize];
+                hit(&mut x1, 40_000, 0.7, 200.0);
+                let y1 = run(&mut e1, &x1, None, false);
+                crate::session::registry().leave(&e1.member);
+                y1[40_000 + lat - 4_000..40_000 + lat - 3_000].iter().fold(0.0f32, |m, v| m.max(v.abs()))
+            };
+            if close == CloseHits::Full {
+                assert!(before_first > single * 1.05, "full overlaps: {before_first} vs {single}");
+            } else {
+                assert!((before_first - single).abs() < 1e-3, "{close:?} leaves the first alone");
+            }
+            crate::session::registry().leave(&e.member);
         }
     }
 

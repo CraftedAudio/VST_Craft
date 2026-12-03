@@ -1740,6 +1740,7 @@ dependencies = [
  "claxon",
  "craft_dsp",
  "craft_gui",
+ "craft_tune",
  "egui",
  "hound",
  "lewton",

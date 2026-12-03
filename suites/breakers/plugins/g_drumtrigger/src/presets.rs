@@ -1,4 +1,5 @@
-//! Presets: a channel's eight slots (sounds and curves) and its triggering and gate settings.
+//! Presets: a channel's eight slots (sounds and curves), its pre-hit, and its triggering and
+//! gate settings.
 //! They don't carry what belongs to the track: its name, bleed sources, side chain, latency or
 //! MIDI settings. User presets are JSON files in `Documents/Breakers Audio/G-DrumTrigger/Presets`
 //! (sub-folders allowed), or anywhere with Save As; factory presets use the built-in drums.
@@ -57,6 +58,7 @@ const SESSION_FORMAT: &str = "G-DrumTrigger session 1";
 pub fn apply(dst: &mut Channel, src: &Channel) {
     dst.slots = src.slots.clone();
     dst.link = src.link;
+    dst.prehit = src.prehit.clone();
     dst.detail = src.detail;
     dst.sensitivity = src.sensitivity;
     dst.retrigger_ms = src.retrigger_ms;
@@ -101,12 +103,11 @@ fn rel_all(paths: &[String], base: Option<&Path>) -> Vec<String> {
     paths.iter().map(|p| base.and_then(|b| relative(Path::new(p), b)).unwrap_or_default()).collect()
 }
 
-/// The relative paths of a channel's slots.
+/// The relative paths of a channel's slots, then its pre-hit layers.
 pub fn slot_paths(c: &Channel, near: Option<&Path>, library: Option<&Path>) -> Vec<SlotPaths> {
-    c.slots
-        .iter()
-        .map(|s| {
-            let paths = s.source.paths();
+    (0..c.source_count())
+        .map(|i| {
+            let paths = c.source_at(i).paths();
             SlotPaths { near: rel_all(&paths, near), library: rel_all(&paths, library) }
         })
         .collect()
@@ -119,8 +120,9 @@ fn exists(p: &Path) -> bool {
 /// Points slots whose files aren't where they were saved to the copies found through the
 /// relative paths. (Anything still missing is searched for by name when it loads.)
 pub fn resolve(c: &mut Channel, paths: &[SlotPaths], near: Option<&Path>, library: Option<&Path>) {
-    for (slot, sp) in c.slots.iter_mut().zip(paths) {
-        let old = slot.source.paths();
+    for (i, sp) in (0..c.source_count()).zip(paths) {
+        let source = c.source_at_mut(i);
+        let old = source.paths();
         if old.is_empty() {
             continue;
         }
@@ -148,7 +150,7 @@ pub fn resolve(c: &mut Channel, paths: &[SlotPaths], near: Option<&Path>, librar
             })
             .collect();
         if changed {
-            slot.source = slot.source.with_paths(new);
+            *source = source.with_paths(new);
         }
     }
 }
