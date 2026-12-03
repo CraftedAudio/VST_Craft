@@ -79,7 +79,20 @@ pub fn is_wav(p: &Path) -> bool {
 
 /// Reads a WAV file (any common format) and trims its leading silence.
 pub fn read_wav(path: &Path) -> Result<Sample, String> {
-    let mut r = hound::WavReader::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut r = match hound::WavReader::open(path) {
+        Ok(r) => r,
+        // Formats hound doesn't read (Vorbis-in-WAV, odd headers) go through the lenient decoder
+        Err(e) => {
+            let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let mut a = crate::kits::audio::decode(&bytes, &path.to_string_lossy()).map_err(|_| format!("{}: {e}", path.display()))?;
+            if a.frames() == 0 {
+                return Err(format!("{}: empty file", path.display()));
+            }
+            let right = (a.channels.len() > 1).then(|| a.channels.swap_remove(1));
+            let left = a.channels.swap_remove(0);
+            return Ok(finish(left, right, a.rate as f32));
+        }
+    };
     let spec = r.spec();
     let ch = spec.channels.max(1) as usize;
     let max_frames = (MAX_SECONDS * spec.sample_rate as f32) as usize;

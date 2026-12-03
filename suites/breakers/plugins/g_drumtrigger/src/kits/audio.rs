@@ -40,6 +40,7 @@ fn decode_wav_lenient(b: &[u8]) -> Option<Audio> {
     let u32_at = |i: usize| b.get(i..i + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]));
     let mut pos = 12;
     let mut fmt: Option<(u16, usize, u32, usize)> = None;
+    let mut fmt_body: &[u8] = &[];
     let mut data: Option<&[u8]> = None;
     while pos + 8 <= b.len() {
         let id = &b[pos..pos + 4];
@@ -47,6 +48,7 @@ fn decode_wav_lenient(b: &[u8]) -> Option<Audio> {
         let body = pos + 8;
         let end = (body + size).min(b.len());
         if id == b"fmt " && size >= 16 {
+            fmt_body = &b[body..end];
             let mut tag = u16_at(body)?;
             let ch = u16_at(body + 2)? as usize;
             let rate = u32_at(body + 4)?;
@@ -62,6 +64,9 @@ fn decode_wav_lenient(b: &[u8]) -> Option<Audio> {
         pos = body + size + (size & 1);
     }
     let ((tag, ch, rate, bits), data) = (fmt?, data?);
+    if matches!(tag, 0x674F..=0x6751 | 0x676F..=0x6771) {
+        return decode_vorbis_wav(fmt_body, data);
+    }
     let bytes = bits.div_ceil(8);
     if bytes == 0 {
         return None;
@@ -99,6 +104,60 @@ fn decode_wav(bytes: &[u8]) -> Result<Audio, String> {
         }
     };
     Ok(Audio { rate: spec.sample_rate, channels: deinterleave(&data, ch) })
+}
+
+/// Ogg Vorbis held in a WAV file (format tags 0x674F and up, common in sample packs): the Ogg
+/// pages sit in the `data` chunk, and in some modes the header pages sit in the `fmt ` chunk's
+/// extension. The pages are joined into one Ogg stream and decoded.
+fn decode_vorbis_wav(fmt_body: &[u8], data: &[u8]) -> Option<Audio> {
+    fn ogg_from(s: &[u8]) -> &[u8] {
+        s.windows(4).position(|w| w == b"OggS").map_or(&[], |i| &s[i..])
+    }
+    let pages = ogg_from(data);
+    // A data chunk that starts its own stream (begin-of-stream flag) needs no headers from fmt
+    let mut stream = if pages.get(5).is_some_and(|t| t & 2 != 0) { Vec::new() } else { ogg_from(fmt_body.get(18..).unwrap_or(&[])).to_vec() };
+    stream.extend_from_slice(pages);
+    let stream = first_ogg_stream(&stream);
+    let mut r = lewton::inside_ogg::OggStreamReader::new(Cursor::new(stream)).ok()?;
+    let rate = r.ident_hdr.audio_sample_rate;
+    let ch = (r.ident_hdr.audio_channels as usize).max(1);
+    let max = (MAX_SECONDS * rate as f32) as usize;
+    let mut out = vec![Vec::new(); ch];
+    // A damaged final page ends the decode but keeps what was read
+    while let Ok(Some(pkt)) = r.read_dec_packet_generic::<lewton::samples::InterleavedSamples<f32>>() {
+        for (i, v) in pkt.samples.into_iter().enumerate() {
+            out[i % ch].push(v);
+        }
+        if out[0].len() >= max {
+            break;
+        }
+    }
+    for c in out.iter_mut() {
+        c.truncate(max);
+    }
+    (!out[0].is_empty()).then_some(Audio { rate, channels: out })
+}
+
+/// Keeps the pages of the first logical Ogg stream: some files multiplex a second (non-audio)
+/// stream in, which the decoder can't follow. Stops at the first damaged page.
+fn first_ogg_stream(b: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(b.len());
+    let mut serial = None;
+    let mut pos = 0;
+    while pos + 27 <= b.len() && &b[pos..pos + 4] == b"OggS" {
+        let segs = b[pos + 26] as usize;
+        let Some(table) = b.get(pos + 27..pos + 27 + segs) else { break };
+        let end = pos + 27 + segs + table.iter().map(|&s| s as usize).sum::<usize>();
+        if end > b.len() {
+            break;
+        }
+        let ser = &b[pos + 14..pos + 18];
+        if *serial.get_or_insert(ser) == ser {
+            out.extend_from_slice(&b[pos..end]);
+        }
+        pos = end;
+    }
+    out
 }
 
 fn decode_flac(bytes: &[u8]) -> Result<Audio, String> {

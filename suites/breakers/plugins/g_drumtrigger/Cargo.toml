@@ -41,6 +41,8 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 bzip2 = "0.6"
 tar = "0.4"
 claxon = "0.4"
+# Ogg Vorbis inside WAV files (many sample packs)
+lewton = "0.10"
 roxmltree = "0.20"
 
 # Dragging captured MIDI out of the window onto a host track
