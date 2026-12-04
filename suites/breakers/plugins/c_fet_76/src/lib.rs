@@ -4,9 +4,12 @@
 mod editor;
 mod factory;
 mod params;
+#[cfg(test)]
+mod tuning;
 
 use breakers_dsp::analog::{Color, Hum, Mains as DspMains};
-use breakers_dsp::fet::{Fet, FetSettings, Ratio as FetRatio, Revision as FetRevision};
+use breakers_dsp::fet::{Fet, FetSettings, Ratio as FetRatio, Revision as FetRevision, OVERSAMPLE};
+use craft_dsp::halfband_iir::Oversampler2x;
 use breakers_kit::classic::{Mains, MeterLevels};
 use nice_plug::prelude::*;
 use nice_plug_egui::{EguiEditorState, RepaintNotifier};
@@ -48,6 +51,8 @@ pub struct CFET76 {
     editor_state: Arc<EguiEditorState>,
     fet: Fet,
     color: [Color; 2],
+    /// Two cascaded 2x stages per channel (4x), minimum phase, so no latency.
+    os: [[Oversampler2x; 2]; 2],
     hum: Hum,
     sample_rate: f32,
     bypass_mix: f32,
@@ -65,8 +70,9 @@ impl Default for CFET76 {
             params,
             shared: Arc::new(Shared { meter: MeterLevels::default(), repaint: RepaintNotifier::new() }),
             editor_state: editor::default_state(),
-            fet: Fet::new(48_000.0),
-            color: Default::default(),
+            fet: Fet::new(48_000.0 * OVERSAMPLE as f32),
+            color: [Color::oversampled(OVERSAMPLE), Color::oversampled(OVERSAMPLE)],
+            os: Default::default(),
             hum: Hum::new(48_000.0, 0x76_76_76),
             sample_rate: 48_000.0,
             bypass_mix: 0.0,
@@ -124,7 +130,7 @@ impl Plugin for CFET76 {
 
     fn activate(&mut self, _layout: &AudioIOLayout, buffer_config: &BufferConfig, _context: &mut impl ActivateContext<Self>) -> bool {
         self.sample_rate = buffer_config.sample_rate;
-        self.fet = Fet::new(self.sample_rate);
+        self.fet = Fet::new(self.sample_rate * OVERSAMPLE as f32);
         self.hum = Hum::new(self.sample_rate, 0x76_76_76);
         true
     }
@@ -132,6 +138,7 @@ impl Plugin for CFET76 {
     fn reset(&mut self) {
         self.fet.reset();
         self.color.iter_mut().for_each(Color::reset);
+        self.os.iter_mut().flatten().for_each(Oversampler2x::reset);
         self.bypass_mix = if self.params.bypass.value() { 1.0 } else { 0.0 };
     }
 
@@ -165,21 +172,39 @@ impl Plugin for CFET76 {
                 x = [v, v];
             }
             let driven = [x[0] * in_gain, x[1] * in_gain];
-            let peak = driven[0].abs().max(driven[channels - 1].abs());
-            let gr = if comp_on { self.fet.process(peak) } else { 0.0 };
-            let g = breakers_dsp::db_to_gain(-gr);
-            // The FET and amplifiers color more as they work harder; All mode most of all
-            let work = gr / 20.0;
-            let (even, odd) = if all { (even * 2.5 + 0.02 * work, odd * 1.6 + 0.4 * work) } else { (even + 0.01 * work, odd + 0.2 * work) };
+            // The gain cell and the amplifiers run at 4x: the fastest attack moves the gain
+            // within a cycle, and the saturation makes harmonics, both of which would alias
+            let mut up = [[0.0f32; OVERSAMPLE]; 2];
+            for c in 0..2 {
+                let [a, b] = self.os[c][0].up(driven[c]);
+                let [a0, a1] = self.os[c][1].up(a);
+                let [b0, b1] = self.os[c][1].up(b);
+                up[c] = [a0, a1, b0, b1];
+            }
+            for k in 0..OVERSAMPLE {
+                let (y, gr) = if comp_on { self.fet.process([up[0][k], up[1][k]]) } else { ([up[0][k], up[1][k]], 0.0) };
+                // The FET and amplifiers color more as they work harder; All mode most of all
+                let work = gr / 20.0;
+                let (even, odd) = if all { (even * 2.5 + 0.02 * work, odd * 1.6 + 0.4 * work) } else { (even + 0.01 * work, odd + 0.2 * work) };
+                for c in 0..2 {
+                    up[c][k] = self.color[c].process(y[c], even, odd);
+                }
+                max_gr = max_gr.max(gr);
+            }
+            let mut wet = [0.0f32; 2];
+            for c in 0..2 {
+                let a = self.os[c][1].down([up[c][0], up[c][1]]);
+                let b = self.os[c][1].down([up[c][2], up[c][3]]);
+                wet[c] = self.os[c][0].down([a, b]);
+            }
             let n = self.hum.next(mains, HUM_DB, noise_db);
             self.bypass_mix += (bypass_target - self.bypass_mix).clamp(-bypass_step, bypass_step);
             for c in 0..channels {
-                let y = self.color[c].process(driven[c] * g, even, odd) * out_gain + n;
+                let y = wet[c] * out_gain + n;
                 io[c][i] = y * (1.0 - self.bypass_mix) + x[c] * self.bypass_mix;
                 in_ms += x[c] * x[c];
                 out_ms += io[c][i] * io[c][i];
             }
-            max_gr = max_gr.max(gr);
         }
 
         if self.editor_state.is_open() {

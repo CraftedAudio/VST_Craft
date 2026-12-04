@@ -61,6 +61,11 @@ impl Default for Color {
 }
 
 impl Color {
+    /// A stage running at `factor` times the base rate, with the same DC cutoff.
+    pub fn oversampled(factor: usize) -> Self {
+        Self { dc: DcBlocker::new(0.9995f32.powf(1.0 / factor.max(1) as f32)) }
+    }
+
     pub fn reset(&mut self) {
         self.dc.reset();
     }
