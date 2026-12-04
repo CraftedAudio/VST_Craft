@@ -271,6 +271,46 @@ fn factory_signature(factory: &[FactoryPreset]) -> String {
     format!("{}-{hash:016x}", factory.len())
 }
 
+/// Identifies the contents of a factory set (descriptions, values and extra state), so a plugin
+/// update that retunes its factory presets can rewrite the copies already on disk.
+fn factory_content_signature(factory: &[FactoryPreset], state: Option<FactoryState>) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut feed = |bytes: &[u8]| {
+        for &b in bytes.iter().chain([&0u8]) {
+            hash = (hash ^ b as u64).wrapping_mul(0x0100_0000_01b3);
+        }
+    };
+    for f in factory {
+        feed(f.folder.as_bytes());
+        feed(f.name.as_bytes());
+        feed(f.description.as_bytes());
+        for (id, v) in f.values {
+            feed(id.as_bytes());
+            let text = match v {
+                Val::F(x) => format!("{:08x}", x.to_bits()),
+                Val::B(b) => b.to_string(),
+                Val::E(name) => (*name).to_string(),
+            };
+            feed(text.as_bytes());
+        }
+        if let Some(extra) = state.and_then(|get| get(f.name)) {
+            feed(extra.to_string().as_bytes());
+        }
+    }
+    format!("{hash:016x}")
+}
+
+/// Which factory preset files [`write_factory`] writes.
+#[derive(Clone, Copy, PartialEq)]
+enum FactoryWrite {
+    /// Only presets that have no file yet.
+    Missing,
+    /// Every preset, replacing existing files.
+    All,
+    /// Only presets whose file still exists (updates them without re-adding deleted ones).
+    Existing,
+}
+
 /// Writes the factory presets. Existing files are only replaced when `overwrite` is set.
 pub fn install_factory(plugin: PluginId, plugin_version: &str, factory: &[FactoryPreset], overwrite: bool) -> Result<usize, String> {
     install_factory_with(plugin, plugin_version, factory, overwrite, None)
@@ -284,11 +324,20 @@ pub fn install_factory_with(
     overwrite: bool,
     state: Option<FactoryState>,
 ) -> Result<usize, String> {
+    write_factory(plugin, plugin_version, factory, if overwrite { FactoryWrite::All } else { FactoryWrite::Missing }, state)
+}
+
+fn write_factory(plugin: PluginId, plugin_version: &str, factory: &[FactoryPreset], mode: FactoryWrite, state: Option<FactoryState>) -> Result<usize, String> {
     let dir = presets_dir(plugin).ok_or("No Documents folder found")?.join(FACTORY_FOLDER);
     let mut written = 0;
     for f in factory {
         let path = dir.join(f.folder).join(format!("{}.{EXTENSION}", f.name));
-        if path.exists() && !overwrite {
+        let skip = match mode {
+            FactoryWrite::Missing => path.exists(),
+            FactoryWrite::All => false,
+            FactoryWrite::Existing => !path.exists(),
+        };
+        if skip {
             continue;
         }
         let mut p = PresetFile::new(plugin.name, plugin_version, f.name);
@@ -599,14 +648,28 @@ impl PresetBrowser {
         if !self.initialized {
             self.initialized = true;
             // First run, or the plugin ships a different factory set: add the missing factory
-            // presets (existing files are kept, and a set the user already has isn't re-added,
-            // so deleted presets stay deleted until the set changes)
+            // presets (a set the user already has isn't re-added, so deleted presets stay
+            // deleted until the set changes). When the factory presets' contents changed, the
+            // files still there are rewritten (users can't save into the Factory folder, so
+            // nothing of theirs is lost)
             if let Some(root) = self.root() {
                 let marker = root.join(FACTORY_FOLDER).join(FACTORY_MARKER);
-                let signature = factory_signature(self.factory);
+                let names = factory_signature(self.factory);
+                let content = factory_content_signature(self.factory, self.factory_state);
                 let installed = std::fs::read_to_string(&marker).unwrap_or_default();
-                if installed.trim() != signature && install_factory_with(self.plugin, self.plugin_version, self.factory, false, self.factory_state).is_ok() {
-                    let _ = std::fs::write(&marker, &signature);
+                let mut lines = installed.lines().map(str::trim);
+                let (old_names, old_content) = (lines.next().unwrap_or(""), lines.next().unwrap_or(""));
+                let mut ok = true;
+                if old_names != names {
+                    ok &= write_factory(self.plugin, self.plugin_version, self.factory, FactoryWrite::Missing, self.factory_state).is_ok();
+                }
+                if old_content != content {
+                    ok &= write_factory(self.plugin, self.plugin_version, self.factory, FactoryWrite::Existing, self.factory_state).is_ok();
+                }
+                if ok && (old_names != names || old_content != content) {
+                    let _ = std::fs::write(&marker, format!("{names}
+{content}
+"));
                 }
             }
             self.refresh();
