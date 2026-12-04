@@ -4,6 +4,8 @@
 
 Audio plugins (VST3 + CLAP) written in Rust with [nice-plug](https://codeberg.org/RustAudio/nice-plug), the community-maintained successor to nih-plug. The workspace holds several plugin **suites** (brands). They share DSP and GUI infrastructure, but each suite has its own identity, look and plugins.
 
+Tested on Windows (REAPER, FL Studio) and macOS (Ableton Live).
+
 ## Installing
 
 **Use the [VST_Craft Installer](https://github.com/CraftedAudio/VST_Craft_Installer)** (recommended). It installs any or all of the suites, keeps them up to date, and offers new suites and plugins as they are released. It puts the VST3 and CLAP plugins and the PDF user guides in the standard folders (or folders you pick), checks every download against the release's SHA-256, and removes a suite cleanly when you no longer want it. It also updates itself.
