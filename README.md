@@ -4,7 +4,7 @@
 
 Audio plugins (VST3 + CLAP) written in Rust with [nice-plug](https://codeberg.org/RustAudio/nice-plug), the community-maintained successor to nih-plug. The workspace holds several plugin **suites** (brands). They share DSP and GUI infrastructure, but each suite has its own identity, look and plugins.
 
-Tested on Windows (REAPER, FL Studio) and macOS (Ableton Live).
+Tested in REAPER and FL Studio on Windows, Ableton Live on macOS, and AudioCraft (the ArtCraft project's DAW).
 
 ## Installing
 
