@@ -72,6 +72,9 @@ pub struct NetSettings {
     pub saturation: f32,
 }
 
+/// The bandwidth of the modulation jitter (Eighties color).
+const JITTER_HZ: f32 = 30.0;
+
 /// One line's modulator.
 #[derive(Debug, Clone, Copy)]
 struct LineMod {
@@ -90,6 +93,8 @@ struct LineMod {
     timer: f32,
     hold: u32,
     held: (f32, f32, f32),
+    // Jitter: low-passed noise for each tap offset
+    jitter: (f32, f32),
 }
 
 impl LineMod {
@@ -110,6 +115,7 @@ impl LineMod {
             timer: 0.0,
             hold: 0,
             held: (0.0, 0.0, 0.0),
+            jitter: (0.0, 0.0),
         };
         m.reset();
         m
@@ -129,6 +135,7 @@ impl LineMod {
         self.timer = self.rng.unit();
         self.hold = 0;
         self.held = (0.0, 0.0, 0.0);
+        self.jitter = (0.0, 0.0);
     }
 
     /// Returns two tap offsets (in samples) and the crossfade between them.
@@ -178,8 +185,15 @@ impl LineMod {
         a *= d;
         b *= d;
         if s.mod_jitter > 0.0 {
-            a += s.mod_jitter * d * self.rng.bipolar();
-            b += s.mod_jitter * d * self.rng.bipolar();
+            // Wander, not white noise: a new random offset every sample moves the read point
+            // sample to sample, which is phase noise and comes out as hiss on the highs. The
+            // noise is low passed at JITTER_HZ and scaled back to the same RMS.
+            let k = (TAU * JITTER_HZ / sample_rate).min(1.0);
+            let norm = ((2.0 - k) / k).sqrt();
+            self.jitter.0 += (self.rng.bipolar() - self.jitter.0) * k;
+            self.jitter.1 += (self.rng.bipolar() - self.jitter.1) * k;
+            a += s.mod_jitter * d * norm * self.jitter.0;
+            b += s.mod_jitter * d * norm * self.jitter.1;
         }
         if s.mod_hold > 1 {
             if self.hold == 0 {

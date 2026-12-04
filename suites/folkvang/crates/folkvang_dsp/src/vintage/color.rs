@@ -101,11 +101,13 @@ pub struct ColorFilter {
     peak: [Peak; 2],
     aperture: bool,
     step: f32,
+    /// The output (DAC) side: quantize before the band-limiting filter.
+    output: bool,
 }
 
 impl ColorFilter {
     pub fn new() -> Self {
-        Self { lp: Default::default(), sections: 0, peak: Default::default(), aperture: false, step: 0.0 }
+        Self { lp: Default::default(), sections: 0, peak: Default::default(), aperture: false, step: 0.0, output: false }
     }
 
     pub fn reset(&mut self) {
@@ -134,6 +136,7 @@ impl ColorFilter {
             }
         }
         self.step = s.io_step;
+        self.output = with_aperture;
         self.reset();
     }
 
@@ -144,12 +147,19 @@ impl ColorFilter {
             if self.aperture {
                 y[c] = self.peak[c].process(y[c]);
             }
+            // Converters round to the nearest step (outside the loop there's no limit cycle to
+            // fear). An input converter band-limits first (anti-aliasing filter); an output
+            // converter quantizes first and its reconstruction filter then removes the
+            // quantization noise above the band, as the hardware's did.
+            let q = |v: f32| if self.step > 0.0 { (v / self.step).round() * self.step } else { v };
+            if self.output {
+                y[c] = q(y[c]);
+            }
             for k in 0..self.sections {
                 y[c] = self.lp[c][k].lowpass(y[c]);
             }
-            // Converters round to the nearest step (outside the loop there's no limit cycle to fear)
-            if self.step > 0.0 {
-                y[c] = (y[c] / self.step).round() * self.step;
+            if !self.output {
+                y[c] = q(y[c]);
             }
         }
         y

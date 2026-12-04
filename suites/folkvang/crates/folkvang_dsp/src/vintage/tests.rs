@@ -309,3 +309,36 @@ fn print_cpu() {
         println!("{:16} {:.2} % of one core ({acc:.1})", def.name, secs / 10.0 * 100.0);
     }
 }
+
+#[test]
+#[ignore]
+fn print_hf_noise_by_color() {
+    // A loud burst of noise band-limited to 3 kHz: nothing legitimate above 10 kHz
+    for mode in [0usize, 5, 10] {
+        for color in [Color::Seventies, Color::Eighties, Color::Now] {
+            let mut s = settings(mode);
+            s.color = color;
+            let mut e = Engine::new(SR);
+            e.update(&s);
+            let mut lp = [craft_dsp::filter::Svf::new(3_000.0, 0.541, SR), craft_dsp::filter::Svf::new(3_000.0, 1.307, SR)];
+            let mut hp = [craft_dsp::filter::Svf::new(10_000.0, 0.541, SR), craft_dsp::filter::Svf::new(10_000.0, 1.307, SR)];
+            let mut rng = Rng::new(5);
+            let burst = (0.3 * SR) as usize;
+            let (mut hf, mut all) = ([0.0f64; 3], [0.0f64; 3]);
+            for n in 0..(3.3 * SR) as usize {
+                let mut x = if n < burst { 0.5 * rng.bipolar() } else { 0.0 };
+                x = lp[0].lowpass(x); x = lp[1].lowpass(x);
+                let y = e.process([x, x], 0.0, 0.25)[0];
+                let h0 = hp[0].highpass(y); let h = hp[1].highpass(h0);
+                let seg = if n < burst { 0 } else if n < burst + (SR as usize) { 1 } else { 2 };
+                hf[seg] += (h * h) as f64;
+                all[seg] += (y * y) as f64;
+            }
+            let db = |v: f64| 10.0 * v.max(1e-30).log10();
+            println!(
+                "mode {mode:2} {color:?}: HF/total  during {:6.1} dB  tail 0-1 s {:6.1} dB  tail 1-3 s {:6.1} dB   (tail 1-3 s level {:6.1} dB)",
+                db(hf[0] / all[0]), db(hf[1] / all[1]), db(hf[2] / all[2]), db(all[2] / (2.0 * SR as f64))
+            );
+        }
+    }
+}
