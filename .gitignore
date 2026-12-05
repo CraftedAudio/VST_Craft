@@ -24,3 +24,6 @@ __pycache__/
 
 # Downloaded release zips for checking
 /release-test/
+
+# Private test recordings (dry vocals for DSP measurement); never published
+/test-audio/

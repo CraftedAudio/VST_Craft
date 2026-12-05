@@ -13,3 +13,14 @@ publish = false
 craft_dsp = { workspace = true }
 serde = { workspace = true }
 realfft = { workspace = true }
+
+[features]
+# The vocal lab harness's grain trace (examples/vocal_lab.rs).
+lab = ["craft_dsp/lab"]
+
+[dev-dependencies]
+hound = { workspace = true }
+
+[[example]]
+name = "vocal_lab"
+required-features = ["lab"]

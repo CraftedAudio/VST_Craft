@@ -135,12 +135,13 @@ impl Psola {
         let mono = 0.5 * (x[0] + x[1]);
         if let Some(d) = self.yin.push(mono) {
             let raw = d.freq.map(|f| 69.0 + 12.0 * (f / 440.0).log2());
-            let half = self.yin.window() as u64 / 2;
+            // How far back the reading describes (see `Yin::age`)
+            let age = self.yin.age() as u64;
             let t = self.analysis[0].time();
-            let track = self.tracker.push(raw, t.saturating_sub(half));
+            let track = self.tracker.push(raw, t.saturating_sub(age));
             let period = track.pitch().map(|m| self.sr / (440.0 * 2f32.powf((m - 69.0) / 12.0)));
             for a in &mut self.analysis {
-                let at = a.time().saturating_sub(half);
+                let at = a.time().saturating_sub(age);
                 a.set_period_at(period, at);
             }
         }

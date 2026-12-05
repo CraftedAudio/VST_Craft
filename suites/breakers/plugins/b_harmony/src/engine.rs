@@ -777,7 +777,7 @@ impl Engine {
         let output_time = now.saturating_sub(self.analysis.latency() as u64);
         if let Some(d) = self.yin.push(mono) {
             let raw = d.freq.map(hz_to_midi).filter(|m| *m >= g.min_note as f32 - 0.5);
-            let at = now.saturating_sub(self.yin.window() as u64 / 2);
+            let at = now.saturating_sub(self.yin.age() as u64);
             let track = self.tracker.push(raw, at);
             self.analysis.set_period_at(track.pitch().map(|m| midi_to_period(m, sr)), at);
             self.detected = self.tracker.at(output_time).pitch();

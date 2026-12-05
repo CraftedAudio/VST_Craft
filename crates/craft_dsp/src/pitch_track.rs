@@ -11,9 +11,14 @@
 //!   note being sung, steady through vibrato and drift but quick to follow a new note.
 //!   Correctors aim `center` at the target note and let `pitch - center` (the singer's
 //!   expression) through.
-//! - **Timing**: every reading describes the middle of the detector's window, half a window in
-//!   the past. The tracker keeps a short history, so a shifter with look-ahead can ask for the
+//! - **Timing**: every reading describes a moment some way back in the detector's window (the
+//!   caller passes it, see [`crate::pitch::Yin::age`]). The tracker keeps a short history, so a shifter with look-ahead can ask for the
 //!   pitch of the moment it's outputting ([`PitchTracker::at`]), interpolated between readings.
+//!   The smoothing itself runs late (the median by a reading, the low-pass by its time
+//!   constant), so each smoothed value is filed under the moment it describes, that much
+//!   earlier: with enough look-ahead, the pitch looked up for a moment is the voice's pitch then,
+//!   not the pitch of 10 to 20 ms before (which shifted every note change by that much). Without
+//!   the look-ahead the newest value is the best there is.
 
 /// How long a new voice has to hold its pitch before it counts (seconds).
 pub const ONSET_S: f32 = 0.008;
@@ -23,6 +28,10 @@ pub const RELEASE_S: f32 = 0.04;
 pub const JUMP_S: f32 = 0.012;
 /// The same for a jump of about an octave.
 pub const OCTAVE_S: f32 = 0.03;
+/// Unvoiced this long (seconds) and back this far from the old pitch (semitones), a voice
+/// starts again at its new pitch rather than sliding over from the old one.
+pub const RESUME_S: f32 = 0.005;
+const RESUME_SEMIS: f32 = 0.5;
 /// Jumps larger than this (semitones) wait for confirmation.
 const JUMP_SEMIS: f32 = 3.0;
 /// `pitch` smoothing: cutoff when still and how much it opens per semitone/second (Hz).
@@ -74,7 +83,13 @@ pub struct PitchTracker {
     /// The center is chasing a new note; how long the pitch has been away from it.
     chasing: bool,
     away_s: f32,
-    /// (sample time, track) per reading, newest at `head`.
+    /// The voice is back after a short unvoiced stretch (see [`RESUME_S`]).
+    resuming: bool,
+    /// How late the smoothed pitch runs behind the voice (seconds).
+    lag_s: f32,
+    /// The sample time of the last reading (to turn the lag into samples).
+    last_at: Option<u64>,
+    /// (sample time described, track) per reading, newest at `head`.
     history: [(u64, Track); HISTORY],
     head: usize,
     count: usize,
@@ -92,6 +107,9 @@ impl PitchTracker {
             speed: 0.0,
             chasing: false,
             away_s: 0.0,
+            lag_s: 0.0,
+            last_at: None,
+            resuming: false,
             history: [(0, Track::default()); HISTORY],
             head: 0,
             count: 0,
@@ -114,6 +132,11 @@ impl PitchTracker {
             Some(p) => self.voiced_reading(p),
             None => self.unvoiced_reading(),
         }
+        // File the track under the moment it describes (see the module notes)
+        let hop = self.last_at.map_or(0, |l| at.saturating_sub(l));
+        self.last_at = Some(at);
+        let lag = (self.lag_s / self.hop_s * hop as f32).round() as u64;
+        let at = at.saturating_sub(lag);
         self.head = (self.head + 1) % HISTORY;
         let at = if self.count > 0 { at.max(self.history[(self.head + HISTORY - 1) % HISTORY].0) } else { at };
         self.history[self.head] = (at, self.track);
@@ -133,7 +156,23 @@ impl PitchTracker {
     }
 
     fn voiced_reading(&mut self, p: f32) {
+        // Back after a few unvoiced readings (a consonant, a quick breath) on another pitch:
+        // the voice has moved on while it couldn't be heard, so it starts again at the new
+        // pitch (once it holds) instead of the smoothing sliding over from the old one
+        if self.unvoiced_s >= RESUME_S {
+            self.resuming = true;
+        }
         self.unvoiced_s = 0.0;
+        if self.resuming && self.track.voiced {
+            if (p - self.track.pitch).abs() > RESUME_SEMIS {
+                if self.persisted(p, ONSET_S) {
+                    self.start_at(p);
+                    self.resuming = false;
+                }
+                return;
+            }
+            self.resuming = false;
+        }
         if !self.track.voiced {
             // A new voice: wait until the pitch has held
             if self.persisted(p, ONSET_S) {
@@ -175,7 +214,9 @@ impl PitchTracker {
     }
 
     fn start_at(&mut self, p: f32) {
+        self.resuming = false;
         self.track = Track { voiced: true, pitch: p, center: p };
+        self.lag_s = 0.0;
         self.recent = [p; 3];
         self.speed = 0.0;
         self.chasing = false;
@@ -191,7 +232,10 @@ impl PitchTracker {
         let t = &mut self.track;
         let speed = (x - t.pitch) / dt;
         self.speed += (speed.abs() - self.speed) * alpha(SPEED_CUTOFF_HZ);
-        t.pitch += (x - t.pitch) * alpha(MIN_CUTOFF_HZ + SPEED_HZ * self.speed);
+        let cutoff = MIN_CUTOFF_HZ + SPEED_HZ * self.speed;
+        t.pitch += (x - t.pitch) * alpha(cutoff);
+        // A one-pole low-pass follows a slide its time constant late; the median, one reading
+        self.lag_s = 1.0 / (std::f32::consts::TAU * cutoff) + dt;
         let d = (t.pitch - t.center).abs();
         if d > CENTER_FAR {
             self.chasing = true;

@@ -551,13 +551,14 @@ impl Tuner {
             // rather than lost and then caught up with in a jump
             let followed = self.tracker.latest().pitch();
             let raw = d.freq.or(d.candidate).map(|f| hz_to_midi(f, a4)).filter(|m| d.freq.is_some() || followed.is_some_and(|p| (m - p).abs() < 4.0));
-            let half = self.yins[r].window() as u64 / 2;
-            let track = self.tracker.push(raw, self.t.saturating_sub(half));
+            // How far back the reading describes (see `Yin::age`)
+            let age = self.yins[r].age() as u64;
+            let track = self.tracker.push(raw, self.t.saturating_sub(age));
             let period = track.pitch().map(|m| sr / midi_to_hz(m, a4));
             let slot = self.slot;
             for ch in 0..n {
                 let a = &mut self.shifters[ch][r][slot].analysis;
-                let at = a.time().saturating_sub(half);
+                let at = a.time().saturating_sub(age);
                 a.set_period_at(period, at);
             }
         }

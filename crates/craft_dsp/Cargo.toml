@@ -11,3 +11,7 @@ publish = false
 [dependencies]
 num-complex = { workspace = true }
 realfft = { workspace = true }
+
+[features]
+# Records every PSOLA grain (craft_dsp::psola::lab) for the vocal lab harness. Never in plugins.
+lab = []

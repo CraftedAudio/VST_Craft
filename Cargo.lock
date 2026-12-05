@@ -1133,6 +1133,7 @@ name = "craft_tune"
 version = "0.1.0"
 dependencies = [
  "craft_dsp",
+ "hound",
  "realfft",
  "serde",
 ]

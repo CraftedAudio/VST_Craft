@@ -130,6 +130,10 @@ impl Corrector {
             return Correction::default();
         };
         let starting = self.gap_s > GAP_S;
+        // Back from a short gap (a consonant): the note is chosen afresh from where the voice
+        // is now, not from a center still on the note before the gap (which tuned the first
+        // 20 ms or so of a new note to the old one)
+        let resumed = !starting && self.gap_s > 0.0;
         self.gap_s = 0.0;
 
         // The error is measured from the center when the vibrato is kept; the note is chosen by
@@ -140,6 +144,7 @@ impl Corrector {
         // tuning lands on the new note as the singer does instead of trailing the center
         let reference = if s.preserve_vibrato && !vib.chasing { vib.center } else { p };
         let chooser = match s.chooser {
+            _ if resumed => p,
             Chooser::Auto if classic => reference,
             _ if vib.chasing => p,
             Chooser::Auto | Chooser::Center => vib.center,
@@ -153,7 +158,8 @@ impl Corrector {
             }
             Some((n, state)) => {
                 let current_valid = self.target.is_some_and(|(t, _)| targets.states[t as usize] != NoteState::Removed);
-                if starting || !current_valid {
+                let moved_on = resumed && self.target.is_some_and(|(t, _)| t != n && (chooser - t as f32).abs() - (chooser - n as f32).abs() > 0.12);
+                if starting || !current_valid || moved_on {
                     note_on |= self.target.map(|(t, _)| t) != Some(n);
                     self.target = Some((n, state));
                     self.pending = None;

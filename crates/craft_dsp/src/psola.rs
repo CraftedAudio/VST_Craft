@@ -1,14 +1,17 @@
 //! Pitch shifting with formant control (pitch-synchronous overlap-add).
 //!
 //! The analysis places a mark on every pitch period of the input. The first mark of a voice
-//! sits on the waveform's peak; each later one is placed where the cycle ending there best
-//! matches the cycle before (by normalized cross-correlation, within a fifth of a period of
-//! where it's expected), so the marks sit at the same point of every cycle even when the
+//! sits on its cycle's highest peak; each later one is placed where the cycle ending there best
+//! matches the cycle before (by normalized cross-correlation, near where it's expected), so
+//! the marks sit at the same point of every cycle even when the
 //! waveform has several similar peaks, and the distance between marks measures each cycle's
 //! own length. Marks and lengths are kept between samples (few voices have a period that is a
 //! whole number of samples; rounding the marks made every output cycle's length jitter, a buzz
 //! like FM noise between the harmonics). The detector only guides the search, so its delay and jitter don't reach the
-//! marks.
+//! marks. Marks are placed as the input arrives, before the detector has heard that far, so at
+//! a voice's onset or after a leap they are placed again once it has (if no voice has used them
+//! yet: with look-ahead): otherwise the first 30 ms or so of every phrase was cut into grains at
+//! the pitch before the pause.
 //!
 //! Each voice then builds its output from two-period, Hann-windowed grains taken at those
 //! marks and laid down at a new spacing: closer together raises the pitch, further apart
@@ -28,8 +31,6 @@ pub const FORMANT_MIN: f32 = 0.6;
 pub const FORMANT_MAX: f32 = 2.0;
 const MARKS: usize = 128;
 const VOICING: usize = 128;
-/// Marks are searched for within this share of a period of where they're expected.
-const SEARCH: f64 = 0.2;
 /// Each next mark is searched for from this share of a period sooner to this share later
 /// than expected, so a sung jump of about six semitones either way (the cycle 30 % shorter or
 /// 45 % longer) is followed straight away, before the detector has caught up with it.
@@ -44,6 +45,12 @@ const TRUST_LONGER: f64 = 1.5;
 const MIN_NARROW: f64 = 0.5;
 /// Below this correlation the cycles don't match (noise): the mark goes where it's expected.
 const MIN_MATCH: f32 = 0.4;
+/// A guide this far from the one before (natural log: about a semitone) places the marks since
+/// the moment it describes again.
+const REMARK_LN: f32 = 0.06;
+/// Grains whose marks are this far (share of a period) from a whole number of cycles after the
+/// last grain's are moved to continue it (see `Voice::run`).
+const MARK_SLIP: f64 = 0.15;
 /// Samples compared per candidate in the coarse search (the cycle is subsampled to this).
 const MATCH_POINTS: usize = 96;
 
@@ -82,6 +89,8 @@ pub struct Analysis {
     guided: bool,
     /// The last mark and its measured period, while the marks follow the cycles.
     prev: Option<(f64, f64)>,
+    /// Marks are being placed again from `next_mark` (see `remark_from`).
+    remarking: bool,
     /// (sample time, voiced) from the detector, newest at `voicing_head`.
     voicing: [(u64, bool); VOICING],
     voicing_head: usize,
@@ -128,6 +137,7 @@ impl Analysis {
             period: 0.005 * sample_rate,
             guided: false,
             prev: None,
+            remarking: false,
             voicing: [(0, false); VOICING],
             voicing_head: 0,
             voicing_count: 0,
@@ -159,6 +169,7 @@ impl Analysis {
         self.mark_count = 0;
         self.next_mark = 0.0;
         self.prev = None;
+        self.remarking = false;
         self.guided = false;
         self.voicing_count = 0;
         self.id = fresh_id();
@@ -173,15 +184,54 @@ impl Analysis {
     /// [`Analysis::time`]), or None when unvoiced there. The period guides the marks; the
     /// voicing applies to grains from `at` on.
     pub fn set_period_at(&mut self, period: Option<f32>, at: u64) {
+        let was_voiced = self.voicing_count > 0 && self.voicing[self.voicing_head].1;
+        let (old, was_guided) = (self.period, self.guided);
         if let Some(p) = period {
             self.period = p.max(16.0);
             self.guided = true;
+            // The marks since `at` were placed before the detector had heard that far: at a
+            // voice's onset (guided by the pitch before the pause, or none) or after a leap
+            // they don't sit on the cycles. Placed again with the pitch now known.
+            let onset = !was_voiced || !was_guided;
+            if onset || (self.period / old).ln().abs() > REMARK_LN {
+                self.remark_from(at as f64, onset);
+            }
         }
         let voiced = period.is_some();
         let at = if self.voicing_count > 0 { at.max(self.voicing[self.voicing_head].0) } else { at };
         self.voicing_head = (self.voicing_head + 1) % VOICING;
         self.voicing[self.voicing_head] = (at, voiced);
         self.voicing_count = (self.voicing_count + 1).min(VOICING);
+    }
+
+    /// Drops the marks from sample time `from` on and places them again from there (on the next
+    /// sample pushed). Only marks no voice has used yet are moved: with too little look-ahead
+    /// (Live and Low latency) the voices have already cut grains there, and nothing changes.
+    fn remark_from(&mut self, from: f64, onset: bool) {
+        let output = self.t as f64 - 1.0 - self.latency as f64;
+        // Voices lay each grain down up to a period or so ahead of the output
+        let used = output + 2.0 * self.period.max(self.max_period * 0.5) as f64;
+        let from = from.max(used);
+        if from >= self.t as f64 - 1.0 {
+            return;
+        }
+        while self.mark_count > 0 && self.marks[self.mark_head].pos >= from {
+            self.mark_head = (self.mark_head + MARKS - 1) % MARKS;
+            self.mark_count -= 1;
+        }
+        let last = (self.mark_count > 0).then(|| self.marks[self.mark_head]);
+        match last {
+            // A voice's first mark is found afresh (the one before is in the pause)
+            Some(m) if !onset && m.pos + 2.0 * m.period as f64 > from => {
+                self.prev = Some((m.pos, m.period as f64));
+                self.next_mark = m.pos + m.period as f64;
+            }
+            _ => {
+                self.prev = None;
+                self.next_mark = from;
+            }
+        }
+        self.remarking = true;
     }
 
     /// Whether the voice was voiced at sample time `pos`. Before the first report it wasn't;
@@ -234,8 +284,10 @@ impl Analysis {
     fn place_marks(&mut self) {
         let newest = self.t as f64 - 1.0;
         let guide = self.period as f64;
-        // After a long gap (start up), begin near the present
-        if self.next_mark < newest - 4.0 * guide {
+        // After a long gap (start up), begin near the present; but marks being placed again
+        // (see `remark_from`) start where they were dropped
+        let remarking = std::mem::take(&mut self.remarking);
+        if self.next_mark < newest - 4.0 * guide && !remarking {
             self.next_mark = newest - 2.0 * guide;
             self.prev = None;
         }
@@ -257,7 +309,7 @@ impl Analysis {
             let expected = self.next_mark;
             let (pos, period) = match self.prev {
                 Some((prev, _)) if self.guided && expected - shorter > prev + 1.0 => self.follow(prev, expected - shorter, expected + longer, expected, p),
-                _ if self.guided => (self.peak(expected, p * SEARCH) as f64, p),
+                _ if self.guided => (self.peak(expected, p) as f64, p),
                 _ => (expected.max(0.0), p),
             };
             self.mark_head = (self.mark_head + 1) % MARKS;
@@ -268,10 +320,13 @@ impl Analysis {
         }
     }
 
-    /// The waveform's peak near `expected` (the first mark of a voice).
-    fn peak(&self, expected: f64, reach: f64) -> u64 {
-        let lo = (expected - reach).max(0.0) as u64;
-        let hi = (expected + reach) as u64;
+    /// The first mark of a voice: the highest peak of the cycle (of the low-passed waveform)
+    /// within a period up to a little after `expected`. Every later mark keeps the same place
+    /// in its cycle, so a whole period is searched to find the cycle's own peak rather than
+    /// whichever smaller one is nearest.
+    fn peak(&self, expected: f64, p: f64) -> u64 {
+        let lo = (expected - 0.65 * p).max(0.0) as u64;
+        let hi = ((expected + 0.35 * p) as u64).max(lo);
         let mut best = (expected.round().max(0.0) as u64, f32::MIN);
         for k in lo..=hi {
             let v = self.lp[k as usize & self.mask];
@@ -640,17 +695,20 @@ pub struct Voice {
     written: u64,
     /// The last grain was reshaped (spectral voices).
     reshaping: bool,
+    /// The mark the last grain was cut at.
+    last_mark: Option<Mark>,
 }
 
 impl Voice {
     pub fn new(analysis: &Analysis) -> Self {
         let len = analysis.buf.len();
-        Self { acc: vec![0.0; len], mask: len - 1, next: 0.0, started: false, last_u: 0, written: 0, reshaping: false }
+        Self { acc: vec![0.0; len], mask: len - 1, next: 0.0, started: false, last_u: 0, written: 0, reshaping: false, last_mark: None }
     }
 
     pub fn reset(&mut self) {
         self.acc.fill(0.0);
         self.started = false;
+        self.last_mark = None;
     }
 
     /// The next output sample. `ratio` is the pitch factor (2 = an octave up), `formant` the
@@ -700,6 +758,7 @@ impl Voice {
         if !self.started || self.next < uf - 4.0 * a.period as f64 {
             self.next = uf + 1.0;
             self.started = true;
+            self.last_mark = None;
         }
         // Lay down every grain that starts by the next sample. A grain is sized by its own
         // mark's period, so it's scheduled by that (not by the current period, which may be
@@ -713,6 +772,20 @@ impl Voice {
                 continue;
             };
             let p = m.period as f64;
+            // Grains follow each other a whole number of cycles apart in the input (the same
+            // cycle again, the next, or one skipped), so each continues the one before. Where
+            // the marks change their place in the cycle (placed again at an onset or a leap),
+            // the grain is moved by the difference so it still continues the waveform rather
+            // than overlapping it out of step for a moment (a comb-filtered blip)
+            if let Some(l) = self.last_mark.filter(|l| l.pos != m.pos) {
+                let lp = l.period as f64;
+                let gap = m.pos - l.pos;
+                let off = gap - (gap / lp).round() * lp;
+                if off.abs() > MARK_SLIP * lp {
+                    self.next += off;
+                }
+            }
+            self.last_mark = Some(m);
             let reshape = spectral && formant.ln().abs() > FORMANT_EXACT;
             // How far ahead the grain is laid down. A reshaped grain reaches further (its
             // filter's tail) once the voice is reshaping; the first one is laid down like a
@@ -770,12 +843,48 @@ impl Voice {
                 }
             }
             self.written = self.written.max(end);
+            #[cfg(feature = "lab")]
+            lab::record(lab::Grain { at: self.next, mark: m.pos, period: m.period, spacing: if a.voiced_at(m.pos as u64) { spacing(p) } else { p }, voiced: a.voiced_at(m.pos as u64), guide: a.period });
             self.next += if a.voiced_at(m.pos as u64) { spacing(p) } else { p };
         }
         let i = u as usize & self.mask;
         let out = self.acc[i];
         self.acc[i] = 0.0;
         out
+    }
+}
+
+/// Grain trace for the vocal lab harness (feature `lab`; never in plugins).
+#[cfg(feature = "lab")]
+pub mod lab {
+    use std::sync::Mutex;
+
+    /// One grain laid down: output time, its mark (input time) and period, the spacing to the
+    /// next grain, whether it counted as voiced, and the detector's guide period then.
+    #[derive(Debug, Clone, Copy)]
+    pub struct Grain {
+        pub at: f64,
+        pub mark: f64,
+        pub period: f32,
+        pub spacing: f64,
+        pub voiced: bool,
+        pub guide: f32,
+    }
+
+    static TRACE: Mutex<Option<Vec<Grain>>> = Mutex::new(None);
+
+    pub fn start() {
+        *TRACE.lock().unwrap() = Some(Vec::new());
+    }
+
+    pub fn take() -> Vec<Grain> {
+        TRACE.lock().unwrap().take().unwrap_or_default()
+    }
+
+    pub(super) fn record(g: Grain) {
+        if let Some(v) = TRACE.lock().unwrap().as_mut() {
+            v.push(g);
+        }
     }
 }
 

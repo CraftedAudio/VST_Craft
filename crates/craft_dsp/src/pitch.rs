@@ -107,6 +107,16 @@ impl Yin {
         self.hop
     }
 
+    /// How far before the newest sample the last reading describes (samples). The older half of
+    /// the window is compared with copies of it a period later, so a reading is centered a
+    /// quarter window plus half a period after the window's oldest sample: about three quarters
+    /// of a window back, not half (which put every reading 10 ms or so late).
+    pub fn age(&self) -> usize {
+        let half = self.window / 2;
+        let period = self.last.freq.or(self.last.candidate).map_or(0.0, |f| self.sr / f);
+        self.window - ((half as f32 + period) / 2.0).round() as usize
+    }
+
     pub fn last(&self) -> Detection {
         self.last
     }
