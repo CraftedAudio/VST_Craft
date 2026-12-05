@@ -778,8 +778,8 @@ impl Engine {
         if let Some(d) = self.yin.push(mono) {
             let raw = d.freq.map(hz_to_midi).filter(|m| *m >= g.min_note as f32 - 0.5);
             let at = now.saturating_sub(self.yin.age() as u64);
-            let track = self.tracker.push(raw, at);
-            self.analysis.set_period_at(track.pitch().map(|m| midi_to_period(m, sr)), at);
+            self.tracker.push_detection(raw, d.clarity, at);
+            self.analysis.set_period_at(self.tracker.shifter_pitch().map(|m| midi_to_period(m, sr)), at);
             self.detected = self.tracker.at(output_time).pitch();
             let hop_s = self.yin.hop() as f32 / sr;
             self.generator.update(self.detected, g.tolerance_cents, g.tolerance_s, hop_s, g.scale.as_ref());

@@ -138,8 +138,8 @@ impl Psola {
             // How far back the reading describes (see `Yin::age`)
             let age = self.yin.age() as u64;
             let t = self.analysis[0].time();
-            let track = self.tracker.push(raw, t.saturating_sub(age));
-            let period = track.pitch().map(|m| self.sr / (440.0 * 2f32.powf((m - 69.0) / 12.0)));
+            self.tracker.push_detection(raw, d.clarity, t.saturating_sub(age));
+            let period = self.tracker.shifter_pitch().map(|m| self.sr / (440.0 * 2f32.powf((m - 69.0) / 12.0)));
             for a in &mut self.analysis {
                 let at = a.time().saturating_sub(age);
                 a.set_period_at(period, at);

@@ -553,8 +553,8 @@ impl Tuner {
             let raw = d.freq.or(d.candidate).map(|f| hz_to_midi(f, a4)).filter(|m| d.freq.is_some() || followed.is_some_and(|p| (m - p).abs() < 4.0));
             // How far back the reading describes (see `Yin::age`)
             let age = self.yins[r].age() as u64;
-            let track = self.tracker.push(raw, self.t.saturating_sub(age));
-            let period = track.pitch().map(|m| sr / midi_to_hz(m, a4));
+            self.tracker.push_detection(raw, d.clarity, self.t.saturating_sub(age));
+            let period = self.tracker.shifter_pitch().map(|m| sr / midi_to_hz(m, a4));
             let slot = self.slot;
             for ch in 0..n {
                 let a = &mut self.shifters[ch][r][slot].analysis;

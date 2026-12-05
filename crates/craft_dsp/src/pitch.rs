@@ -24,6 +24,10 @@ pub struct Detection {
     pub candidate: Option<f32>,
 }
 
+/// A first dip under this is clean (see `Yin::octave_down`).
+const OCTAVE_CLEAN: f32 = 0.06;
+/// A dip at twice the lag this much deeper wins (see `Yin::octave_down`).
+const OCTAVE_DEEPER: f32 = 0.5;
 /// A frame this periodic (the normalized difference's dip under this) gives a `candidate`.
 const CANDIDATE_DIP: f32 = 0.45;
 
@@ -198,6 +202,7 @@ impl Yin {
             let candidate = self.first_dip(min_lag, max_lag, CANDIDATE_DIP.max(self.threshold)).map(|t| self.sr / self.refine(t, max_lag));
             return Detection { freq: None, clarity: (1.0 - min).clamp(0.0, 1.0), level_db, candidate };
         };
+        let tau = self.octave_down(tau, max_lag);
         Detection { freq: Some(self.sr / self.refine(tau, max_lag)), clarity: (1.0 - self.diff[tau]).clamp(0.0, 1.0), level_db, candidate: None }
     }
 
@@ -214,6 +219,25 @@ impl Yin {
             tau += 1;
         }
         None
+    }
+
+    /// The first dip can be half the period: a pressed voice's strong second harmonic dips
+    /// under the threshold first, though the whole period dips far deeper. Then the reading is
+    /// an octave high, and long enough for the tracker to follow (the shifter cut every cycle
+    /// in two, harsh on hard-sung notes). A dip that wasn't clean, with one at twice the lag
+    /// under `OCTAVE_DEEPER` of it, gives way to that one. A truly high note dips cleanly.
+    fn octave_down(&self, tau: usize, max_lag: usize) -> usize {
+        let d = self.diff[tau];
+        if d < OCTAVE_CLEAN {
+            return tau;
+        }
+        let lo = tau * 2 - tau / 16;
+        let hi = (tau * 2 + tau / 16).min(max_lag);
+        if lo >= hi {
+            return tau;
+        }
+        let (k, dk) = (lo..=hi).map(|k| (k, self.diff[k])).fold((tau, f32::MAX), |b, c| if c.1 < b.1 { c } else { b });
+        if dk < OCTAVE_DEEPER * d { k } else { tau }
     }
 
     /// The lag of a dip, refined by parabolic interpolation.

@@ -560,8 +560,8 @@ impl Doubler {
             let raw = d.freq.or(d.candidate).map(|f| hz_to_midi(f, 440.0)).filter(|m| d.freq.is_some() || followed.is_some_and(|p| (m - p).abs() < 4.0));
             // How far back the reading describes (see `Yin::age`)
             let age = slot.yin.age() as u64;
-            let track = self.tracker.push(raw, self.t.saturating_sub(age));
-            let period = track.pitch().map(|m| sr / midi_to_hz(m, 440.0));
+            self.tracker.push_detection(raw, d.clarity, self.t.saturating_sub(age));
+            let period = self.tracker.shifter_pitch().map(|m| sr / midi_to_hz(m, 440.0));
             let at = slot.analysis.time().saturating_sub(age);
             slot.analysis.set_period_at(period, at);
         }

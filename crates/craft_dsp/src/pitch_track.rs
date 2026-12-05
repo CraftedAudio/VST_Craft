@@ -24,6 +24,10 @@
 pub const ONSET_S: f32 = 0.008;
 /// Unvoiced time before the voice counts as stopped (seconds).
 pub const RELEASE_S: f32 = 0.04;
+/// Noise this long stops a pitch shifter (see [`PitchTracker::shifter_pitch`]).
+pub const SHIFT_RELEASE_S: f32 = 0.005;
+/// A reading-less frame below this clarity is noise (see [`PitchTracker::push_detection`]).
+const NOISE_CLARITY: f32 = 0.35;
 /// How long a jump has to persist before it's followed (seconds).
 pub const JUMP_S: f32 = 0.012;
 /// The same for a jump of about an octave.
@@ -83,6 +87,8 @@ pub struct PitchTracker {
     /// The center is chasing a new note; how long the pitch has been away from it.
     chasing: bool,
     away_s: f32,
+    /// How long the readings have been noise (see [`PitchTracker::push_detection`]).
+    noise_s: f32,
     /// The voice is back after a short unvoiced stretch (see [`RESUME_S`]).
     resuming: bool,
     /// How late the smoothed pitch runs behind the voice (seconds).
@@ -110,6 +116,7 @@ impl PitchTracker {
             lag_s: 0.0,
             last_at: None,
             resuming: false,
+            noise_s: 0.0,
             history: [(0, Track::default()); HISTORY],
             head: 0,
             count: 0,
@@ -123,6 +130,24 @@ impl PitchTracker {
     /// The latest track (describing the time of the last reading).
     pub fn latest(&self) -> Track {
         self.track
+    }
+
+    /// The latest pitch for a pitch shifter's voicing: as [`Track::pitch`], but unvoiced as
+    /// soon as the readings stop ([`SHIFT_RELEASE_S`]) rather than after [`RELEASE_S`]. The
+    /// long release keeps a correction steady through a breathy note; a shifter still counting
+    /// a consonant as voiced cuts its noise into pitched grains for 40 ms, which is harsh on
+    /// hard consonants. Breathy notes still read (a detector candidate continues them).
+    pub fn shifter_pitch(&self) -> Option<f32> {
+        self.track.pitch().filter(|_| self.noise_s < SHIFT_RELEASE_S)
+    }
+
+    /// As [`PitchTracker::push`], with the detector's clarity (1 = periodic, 0 = noise): a
+    /// reading-less stretch that is noise (a consonant) stops a shifter at once (see
+    /// [`PitchTracker::shifter_pitch`]); one that is still fairly periodic (the window across
+    /// a jump, or a rough voice) doesn't.
+    pub fn push_detection(&mut self, reading: Option<f32>, clarity: f32, at: u64) -> Track {
+        self.noise_s = if reading.is_none() && clarity < NOISE_CLARITY { self.noise_s + self.hop_s } else { 0.0 };
+        self.push(reading, at)
     }
 
     /// Feeds one reading (MIDI pitch, or None when the detector found none) describing sample

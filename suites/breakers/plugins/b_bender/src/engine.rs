@@ -260,7 +260,7 @@ impl Engine {
             // How far back the reading describes (see `Yin::age`)
             let age = self.yin.age() as u64;
             let was_voiced = self.tracker.latest().voiced;
-            let track = self.tracker.push(raw, self.t.saturating_sub(age));
+            let track = self.tracker.push_detection(raw, d.clarity, self.t.saturating_sub(age));
             // Restart retriggered modulators when the voice comes back after a pause
             if track.voiced && !was_voiced && self.unvoiced_s >= PAUSE_S {
                 let ms = self.settings.mods;
@@ -268,7 +268,7 @@ impl Engine {
             }
             let hop_s = self.yin.hop() as f32 / sr;
             self.unvoiced_s = if track.voiced { 0.0 } else { self.unvoiced_s + hop_s };
-            let period = track.pitch().map(|m| midi_to_period(m, sr));
+            let period = self.tracker.shifter_pitch().map(|m| midi_to_period(m, sr));
             for shifter in [&mut self.live, &mut self.hq] {
                 let at = shifter.analysis.time().saturating_sub(age);
                 shifter.analysis.set_period_at(period, at);
