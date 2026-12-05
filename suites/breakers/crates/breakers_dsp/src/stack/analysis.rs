@@ -78,13 +78,13 @@ impl Features {
             mel.push(apply_filters(&filters, &spectrum));
         }
 
-        // Pitch: YIN detections, each centered half a window before the sample that completed it
+        // Pitch: YIN detections, each filed under the moment it describes (see `Yin::age`)
         let mut yin = Yin::new(sample_rate, MIN_F0, MAX_F0);
-        let half = yin.window() / 2;
+        let tail = yin.window();
         let mut detections: Vec<(usize, f32)> = Vec::with_capacity(audio.len() / yin.hop() + 1);
-        for (i, &x) in audio.iter().chain(std::iter::repeat_n(&0.0, half)).enumerate() {
+        for (i, &x) in audio.iter().chain(std::iter::repeat_n(&0.0, tail)).enumerate() {
             if let Some(d) = yin.push(x) {
-                let center = (i + 1).saturating_sub(half);
+                let center = (i + 1).saturating_sub(yin.age());
                 detections.push((center, d.freq.unwrap_or(0.0)));
             }
         }

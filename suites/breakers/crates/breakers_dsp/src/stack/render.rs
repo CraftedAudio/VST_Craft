@@ -8,11 +8,14 @@
 //!   peaks. Smoother on breathy and raspy voices and very large stretches, where grain-based
 //!   warping can stutter. Where the map plays at real-time speed, phases are copied from the
 //!   take, which again reproduces it exactly.
-//! - Pitch and formant: pitch-synchronous overlap-add. Grains two periods long are cut at the
-//!   take's pitch marks (placed on waveform peaks) and laid down at the new period; reading a
-//!   grain faster or slower moves the formants. Unvoiced sounds keep their timing.
+//! - Pitch and formant: the shared pitch-synchronous engine (`craft_dsp::psola`), guided by the
+//!   take's pitch. Grains two periods long are cut at marks matched cycle to cycle and laid
+//!   down at the new spacing; formants are moved by reshaping each grain's spectral envelope.
+//!   Unvoiced sounds keep their pitch and timing.
 
+use super::analysis::MIN_F0;
 use super::at_frame;
+use craft_dsp::psola::{latency_with, Analysis, FormantShifter, Shift, Voice};
 use realfft::num_complex::Complex32;
 use realfft::RealFftPlanner;
 use std::f32::consts::PI;
@@ -127,17 +130,6 @@ impl Padded {
     fn slice(&self, start: i64, len: usize) -> &[f32] {
         let s = (self.clamp(start, len) + self.pad) as usize;
         &self.x[s..s + len]
-    }
-
-    fn sample(&self, pos: f64) -> f32 {
-        let i = pos.floor();
-        let f = (pos - i) as f32;
-        let k = i as i64 + self.pad;
-        if k < 0 || k + 1 >= self.x.len() as i64 {
-            return 0.0;
-        }
-        let (a, b) = (self.x[k as usize], self.x[k as usize + 1]);
-        a + (b - a) * f
     }
 }
 
@@ -324,80 +316,47 @@ fn phase_vocoder(take: &[f32], map: &dyn Fn(f64) -> f64, from: usize, to: usize,
     buf[n..n + len].to_vec()
 }
 
-/// Pitch and formant shifting of `out` (which starts at timeline sample `out_from`) over
-/// timeline samples `s0..s1`, crossfaded with the unshifted signal over 10 ms at either end.
+/// The lowest formant factor (an octave down), which sets the look-ahead.
+const FORMANT_LOW: f32 = 0.5;
+
+/// Shifts the pitch and formants of `out` over `s0..s1` with the shared pitch-synchronous
+/// engine, guided by the take's known pitch. Rendering off-line gives it full look-ahead: the
+/// guide is exact from the first sample of each note, and the input after the span is heard
+/// before the span's end is built.
 fn shift_pitch(out: &mut [f32], out_from: usize, s0: usize, s1: usize, job: &Job) {
     let sr = job.sample_rate;
-    let hop = job.hop as f32;
-    let frame_of = |t: f64| (t / hop as f64) as f32;
-    let local: Vec<f32> = out[s0 - out_from..s1 - out_from].to_vec();
-    let x = Padded::new(&local, (sr * 0.05) as usize);
-    let len = local.len();
-
-    // A zero-phase low-pass (about 1.2 kHz) to find the waveform peaks the marks sit on
-    let coef = 1.0 - (-2.0 * PI * 1200.0 / sr).exp();
-    let mut lp = local.clone();
-    let mut state = 0.0;
-    for v in lp.iter_mut() {
-        state += (*v - state) * coef;
-        *v = state;
-    }
-    state = 0.0;
-    for v in lp.iter_mut().rev() {
-        state += (*v - state) * coef;
-        *v = state;
-    }
-
-    // Analysis marks: one per period where voiced, every 5 ms where not
-    struct Mark {
-        pos: f64,
-        period: f64,
-        voiced: bool,
-    }
-    let unvoiced = (sr / 200.0) as f64;
-    let mut marks: Vec<Mark> = Vec::new();
-    let mut t = 0.0f64;
-    while t < len as f64 {
-        let f = at_frame(job.f0, frame_of((s0 as f64) + t));
-        let voiced = job.f0.get(frame_of(s0 as f64 + t).round() as usize).is_some_and(|v| *v > 0.0) && f > 0.0;
-        if voiced {
-            let p = (sr / f) as f64;
-            let (lo, hi) = ((t - p / 4.0).max(0.0) as usize, ((t + p / 4.0) as usize).min(len - 1));
-            let pos = (lo..=hi).max_by(|a, b| lp[*a].total_cmp(&lp[*b])).unwrap_or(t as usize) as f64;
-            // Never step backward past the previous mark
-            let pos = marks.last().map_or(pos, |m| pos.max(m.pos + p * 0.5));
-            marks.push(Mark { pos, period: p, voiced: true });
-            t = pos + p;
-        } else {
-            marks.push(Mark { pos: t, period: unvoiced, voiced: false });
-            t += unvoiced;
-        }
-    }
-    if marks.is_empty() {
-        return;
-    }
-
-    // Synthesis: grains at the new period, each from the analysis mark nearest in time
+    let hop = job.hop;
+    let len = s1 - s0;
+    let max_period = sr / MIN_F0;
+    let mut a = Analysis::with_latency(sr, max_period, latency_with(max_period, FORMANT_LOW), FORMANT_LOW);
+    let mut voice = Voice::new(&a);
+    let mut formants = FormantShifter::new(sr, max_period);
+    let latency = a.latency();
+    // The audio before the span, so the marks have settled when it begins
+    let lead = latency.min(s0 - out_from);
+    let start = s0 - lead;
+    let input = |t: usize| out.get(t - out_from).copied().unwrap_or(0.0);
     let mut shifted = vec![0.0f32; len];
-    let mut ts = marks[0].pos;
-    let mut nearest = 0usize;
-    while ts < len as f64 {
-        while nearest + 1 < marks.len() && (marks[nearest + 1].pos - ts).abs() <= (marks[nearest].pos - ts).abs() {
-            nearest += 1;
+    let mut frame = usize::MAX;
+    for n in 0..lead + len + latency {
+        // The guide for the frame nearest the sample about to arrive
+        let t = start + n;
+        let k = (t + hop / 2) / hop;
+        if k != frame {
+            frame = k;
+            let f = job.f0.get(k).copied().unwrap_or(0.0);
+            a.set_period_at((f > 0.0).then(|| sr / f), a.time());
         }
-        let m = &marks[nearest];
-        let frame = frame_of(s0 as f64 + ts);
-        let ratio = if m.voiced { 2f64.powf(at_frame(job.cents, frame) as f64 / 1200.0) } else { 1.0 };
-        let formant = 2f64.powf(at_frame(job.formant, frame) as f64 / 12.0).clamp(0.5, 2.0);
-        let half = m.period / formant;
-        let gain = (1.0 / (ratio / formant).clamp(0.5, 4.0)) as f32;
-        let (a, b) = ((ts - half).ceil().max(0.0) as usize, ((ts + half).floor() as usize).min(len.saturating_sub(1)));
-        for (u, o) in shifted.iter_mut().enumerate().take(b + 1).skip(a) {
-            let rel = u as f64 - ts;
-            let w = 0.5 + 0.5 * (std::f64::consts::PI * rel / half).cos();
-            *o += gain * w as f32 * x.sample(m.pos + rel * formant);
+        a.push(input(t));
+        // The output describes the input `latency` samples back
+        let Some(u) = (n + start).checked_sub(latency) else { continue };
+        let fr = u as f32 / hop as f32;
+        let ratio = 2f32.powf(at_frame(job.cents, fr) / 1200.0);
+        let formant = 2f32.powf(at_frame(job.formant, fr) / 12.0);
+        let y = voice.process_shift_with(&a, Shift::Ratio(ratio), formant, &mut formants);
+        if (s0..s1).contains(&u) {
+            shifted[u - s0] = y;
         }
-        ts += if m.voiced { m.period / ratio } else { m.period };
     }
 
     // Crossfade in and out
