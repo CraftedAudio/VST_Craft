@@ -10,7 +10,7 @@ use craft_gui::suite::PluginId;
 pub const PLUGIN: PluginId = PluginId::new(&fantastic_kit::SUITE, "Contour EQ");
 
 /// Monitoring states that presets never store or change.
-pub const NOT_IN_PRESETS: &[&str] = &["bypass", "spec_delta"];
+pub const NOT_IN_PRESETS: &[&str] = &["bypass", "spec_delta", "spec_listen"];
 
 pub static FACTORY: &[FactoryPreset] = &[
     // ---- Basics ----

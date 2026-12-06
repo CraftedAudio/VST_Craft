@@ -300,6 +300,8 @@ pub struct SpectralParams {
     pub stereo_link: FloatParam,
     #[id = "delta"]
     pub delta: BoolParam,
+    #[id = "listen"]
+    pub listen: BoolParam,
 }
 
 impl Default for SpectralParams {
@@ -394,6 +396,7 @@ impl Default for SpectralParams {
                 .with_unit("%")
                 .with_value_to_string(formatters::v2s_f32_rounded(0)),
             delta: BoolParam::new("Spectral Delta", false),
+            listen: BoolParam::new("Spectral Listen", false),
         }
     }
 }

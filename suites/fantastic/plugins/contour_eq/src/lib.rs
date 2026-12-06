@@ -57,6 +57,7 @@ pub struct ContourEq {
     auto_gain_target: f64,
     auto_gain: f64,
     bypass_mix: f32,
+    sc_listen_mix: f32,
     repaint_counter: usize,
     analyzer: AnalyzerSettings,
     matcher: matching::MatchProcessor,
@@ -99,6 +100,7 @@ impl Default for ContourEq {
             auto_gain_target: 1.0,
             auto_gain: 1.0,
             bypass_mix: 0.0,
+            sc_listen_mix: 0.0,
             repaint_counter: 0,
             analyzer: AnalyzerSettings::default(),
             matcher: Default::default(),
@@ -307,6 +309,7 @@ impl Plugin for ContourEq {
             d.reset();
         }
         self.bypass_mix = if self.params.bypass.value() { 1.0 } else { 0.0 };
+        self.sc_listen_mix = if self.params.spectral.listen.value() { 1.0 } else { 0.0 };
     }
 
     fn process(
@@ -356,6 +359,7 @@ impl Plugin for ContourEq {
         let phase = if params.phase_invert.value() { -1.0 } else { 1.0 };
         let auto_gain_on = params.auto_gain.value();
         let bypass_target = if params.bypass.value() { 1.0 } else { 0.0 };
+        let sc_listen_target = if params.spectral.listen.value() { 1.0 } else { 0.0 };
         let bypass_step = 1.0 / (0.01 * sr as f32);
         let editor_open = self.editor_state.is_open();
         // Never block the audio thread on the GUI; keep the last known settings instead
@@ -609,13 +613,20 @@ impl Plugin for ContourEq {
                 let (g0, g1) = ((1.0 - pan).min(1.0), (1.0 + pan).min(1.0));
 
                 let mut x = [0.0f32; 2];
+                self.sc_listen_mix += (sc_listen_target - self.sc_listen_mix).clamp(-bypass_step, bypass_step);
                 for (c, x) in x.iter_mut().enumerate().take(channels) {
                     *x = if soloing {
                         self.solo_sos
                             .process(&mut self.solo_states[c], self.dry_aligned[c][i] as f64)
                             as f32
                     } else {
-                        self.character.process(character, c, io[c][i])
+                        let proc_sig = self.character.process(character, c, io[c][i]);
+                        if self.sc_listen_mix > 0.0 {
+                            let trig = self.spec_trigger[c][i];
+                            proc_sig * (1.0 - self.sc_listen_mix) + trig * self.sc_listen_mix
+                        } else {
+                            proc_sig
+                        }
                     };
                     *x *= auto_gain * out_gain * phase;
                 }

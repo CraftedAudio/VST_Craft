@@ -44,12 +44,15 @@ pub fn create(
 
     let repaint = shared.repaint.clone();
     let history = History::new(params.as_ref());
+    let mut graphics = nice_plug_egui::GraphicsConfig::default();
+    graphics.gl_config.samples = Some(4);
     create_egui_editor(
         state,
         repaint,
         EguiNiceSettings::new()
             .with_tile("Contour EQ")
-            .with_resize_hint(resize_hint),
+            .with_resize_hint(resize_hint)
+            .with_graphics_config(graphics),
         EqEditor {
             params,
             shared,
@@ -128,6 +131,11 @@ pub struct UiState {
     /// and a request to open EQ Match on the first frame (`FP_OPEN=match`).
     pub debug_label: Option<usize>,
     pub debug_open_match: bool,
+    /// Frame-rate smoothed spectral reduction curve and dynamic band gains.
+    pub smooth_spectral_gr: [f32; crate::spectral::SPECTRAL_BANDS],
+    pub smooth_dyn_gain: [f32; NUM_BANDS],
+    /// Reusable GPU curve/mesh buffers and per-band response cache.
+    pub display_cache: display::DisplayCache,
 }
 
 impl Default for UiState {
@@ -158,6 +166,9 @@ impl Default for UiState {
             live: [None; NUM_BANDS],
             debug_label: None,
             debug_open_match: false,
+            smooth_spectral_gr: [0.0; crate::spectral::SPECTRAL_BANDS],
+            smooth_dyn_gain: [0.0; NUM_BANDS],
+            display_cache: Default::default(),
         }
     }
 }
@@ -254,6 +265,7 @@ impl NiceEguiApp for EqEditor {
         self.last_frame = now;
 
         self.update_analyzers(dt);
+        self.update_visual_smoothing(dt);
 
         let min = vec2(MIN_SIZE.0, MIN_SIZE.1);
         ResizableWindow::new("contour-eq")
@@ -346,6 +358,8 @@ impl NiceEguiApp for EqEditor {
             || self.ui.matching.open
             || self.ui.show_spectral
             || self.shared.spectral_peak_gr_db.load(std::sync::atomic::Ordering::Relaxed) < -0.05
+            || self.ui.smooth_spectral_gr.iter().any(|&g| g < -0.02)
+            || self.ui.smooth_dyn_gain.iter().any(|&g| g.abs() > 0.02)
             || self.ui.live.iter().any(Option::is_some)
             || self.history.is_pending();
         if animating {
@@ -355,6 +369,41 @@ impl NiceEguiApp for EqEditor {
 }
 
 impl EqEditor {
+    fn update_visual_smoothing(&mut self, dt: f32) {
+        let alpha_att = 1.0 - (-dt / 0.015).exp();
+        let alpha_rel = 1.0 - (-dt / 0.070).exp();
+        for (s, src) in self
+            .ui
+            .smooth_spectral_gr
+            .iter_mut()
+            .zip(&self.shared.spectral_gr_db)
+        {
+            let target = src.load(std::sync::atomic::Ordering::Relaxed);
+            let a = if target < *s { alpha_att } else { alpha_rel };
+            *s += (target - *s) * a;
+            if target == 0.0 && s.abs() < 0.005 {
+                *s = 0.0;
+            }
+        }
+        for (s, src) in self
+            .ui
+            .smooth_dyn_gain
+            .iter_mut()
+            .zip(&self.shared.dyn_gain_db)
+        {
+            let target = src.load(std::sync::atomic::Ordering::Relaxed);
+            let a = if target.abs() > s.abs() {
+                alpha_att
+            } else {
+                alpha_rel
+            };
+            *s += (target - *s) * a;
+            if target == 0.0 && s.abs() < 0.005 {
+                *s = 0.0;
+            }
+        }
+    }
+
     fn update_analyzers(&mut self, dt: f32) {
         let a = self.params.analyzer.read().map(|a| *a).unwrap_or_default();
         let settings = AnalysisSettings {

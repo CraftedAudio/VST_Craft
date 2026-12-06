@@ -883,16 +883,21 @@ impl LinearPhaseEngine {
             self.ola[c][LP_FFT - LP_HOP..LP_FFT].fill(0.0);
         }
 
-        // 5. Update 48-band ERB reduction curve for the UI.
+        // 5. Update 48-band ERB reduction curve for the UI (blend peak and bucket mean to avoid flicker).
         for b in 0..SPECTRAL_BANDS {
             let (k_lo, k_hi) = self.erb_bin_map[b];
             let mut min_g = 0.0f32;
+            let mut sum_g = 0.0f32;
+            let mut cnt = 0usize;
             for c in 0..ch_count {
                 for &g in &self.gr_db[c][k_lo..k_hi] {
                     min_g = min_g.min(g);
+                    sum_g += g;
+                    cnt += 1;
                 }
             }
-            self.display_gr[b] = min_g * enable_mix;
+            let mean_g = if cnt > 0 { sum_g / cnt as f32 } else { 0.0 };
+            self.display_gr[b] = (0.65 * min_g + 0.35 * mean_g) * enable_mix;
         }
 
         self.shift_input_history(ch_count);

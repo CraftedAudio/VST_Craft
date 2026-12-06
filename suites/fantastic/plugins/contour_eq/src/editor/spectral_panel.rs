@@ -72,6 +72,8 @@ pub fn show(
                             }
                             param_toggle(ui, setter, &sp.delta, "Delta", theme::WARN)
                                 .on_hover_text("Audition only the frequencies being carved away");
+                            param_toggle(ui, setter, &sp.listen, "Listen", theme::ACTIVE)
+                                .on_hover_text("Audition the Spectral detector input (side chain or internal)");
                         });
                     });
 
