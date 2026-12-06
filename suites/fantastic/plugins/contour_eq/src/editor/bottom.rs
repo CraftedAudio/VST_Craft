@@ -2,8 +2,9 @@
 
 use craft_gui::history::History;
 use craft_gui::presets::{PresetBrowser, PresetResponse};
+use super::spectral_panel;
 use super::UiState;
-use crate::params::EqParams;
+use crate::params::{EqParams, SpectralMode};
 use crate::shared::Shared;
 use craft_gui::theme::{self, with_alpha};
 use craft_gui::widgets::{enum_combo, param_slider, param_toggle, toggle_button};
@@ -113,9 +114,46 @@ pub fn bottom_bar(
     {
         st.matching.set_open(shared, !open);
     }
+
+    let spec_on = params.spectral.enabled.value();
+    let spec_peak = shared.spectral_peak_gr_db.load(Ordering::Relaxed);
+    let spec_label = if spec_on && spec_peak < -0.1 {
+        format!("Spectral {spec_peak:.1}")
+    } else {
+        "Spectral".to_string()
+    };
+    let spec_color = if spec_on {
+        spectral_panel::SPECTRAL_COLOR
+    } else {
+        theme::ACTIVE
+    };
+    let spectral_btn = toggle_button(ui, st.show_spectral || spec_on, &spec_label, spec_color)
+        .on_hover_text("Spectral sidechain ducking and resonance suppression");
+    if spectral_btn.clicked() {
+        st.show_spectral = !st.show_spectral;
+    }
+    if st.show_spectral {
+        spectral_panel::show(ui, setter, params, shared, st, spectral_btn.rect);
+    }
+
     ui.add_space(8.0);
-    ui.label(egui::RichText::new("Zero Latency").size(12.0).color(theme::TEXT_DIM))
-        .on_hover_text("Processing mode. Natural Phase and Linear Phase are planned.");
+    let mode_text = match params.spectral.mode.value() {
+        SpectralMode::ZeroLatency => "Zero Latency".to_string(),
+        SpectralMode::LinearPhase => format!(
+            "Linear Phase ({} spl)",
+            shared.spectral_latency.load(Ordering::Relaxed)
+        ),
+    };
+    if ui
+        .add(
+            egui::Label::new(egui::RichText::new(mode_text).size(12.0).color(theme::TEXT_DIM))
+                .sense(egui::Sense::click()),
+        )
+        .on_hover_text("Spectral processing latency mode (click to configure)")
+        .clicked()
+    {
+        st.show_spectral = !st.show_spectral;
+    }
     ui.add_space(8.0);
 
     let analyzer_btn = toggle_button(ui, st.show_analyzer, "Analyzer", theme::ACTIVE);

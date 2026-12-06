@@ -6,6 +6,7 @@ mod coords;
 mod display;
 mod match_panel;
 mod panel;
+mod spectral_panel;
 
 use crate::params::{EqParams, NUM_BANDS};
 use crate::shared::{Shared, SpectrumStreams};
@@ -70,6 +71,7 @@ pub fn create(
                         Ok("match") => ui.debug_open_match = true,
                         Ok("output") => ui.show_output = true,
                         Ok("analyzer") => ui.show_analyzer = true,
+                        Ok("spectral") => ui.show_spectral = true,
                         _ => {}
                     }
                 }
@@ -105,6 +107,7 @@ pub struct UiState {
     pub solo_press: Option<Pos2>,
     pub show_analyzer: bool,
     pub show_output: bool,
+    pub show_spectral: bool,
     /// Screen areas covered by floating panels this frame; the display ignores the mouse there.
     pub overlays: Vec<Rect>,
     pub meter_hold: [f32; 2],
@@ -143,6 +146,7 @@ impl Default for UiState {
             solo_press: None,
             show_analyzer: false,
             show_output: false,
+            show_spectral: false,
             overlays: Vec::new(),
             meter_hold: [-100.0; 2],
             meter_level: [-100.0; 2],
@@ -340,6 +344,8 @@ impl NiceEguiApp for EqEditor {
             || self.ui.meter_level.iter().any(|&l| l > -99.0)
             || self.ui.soloing.is_some()
             || self.ui.matching.open
+            || self.ui.show_spectral
+            || self.shared.spectral_peak_gr_db.load(std::sync::atomic::Ordering::Relaxed) < -0.05
             || self.ui.live.iter().any(Option::is_some)
             || self.history.is_pending();
         if animating {

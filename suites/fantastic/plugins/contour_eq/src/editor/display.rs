@@ -3,7 +3,7 @@
 use super::bands::{self, NewBand};
 use super::coords::Coords;
 use craft_gui::spectrum::Analyzer;
-use super::{match_panel, panel, UiState};
+use super::{match_panel, panel, spectral_panel::SPECTRAL_COLOR, UiState};
 use craft_dsp::eqfit::{interpret_sketch, SketchPoint, SketchView};
 use crate::engine::Route;
 use crate::params::{
@@ -259,6 +259,7 @@ pub fn show(
     painter.rect_filled(full, 0.0, theme::DISPLAY_BG);
     draw_grid(&painter, &coords, scale_rect);
     draw_spectra(&painter, &coords, &xs, &freqs, analyzers, &analyzer, sr);
+    draw_spectral_curve(&painter, &coords, &xs, &freqs, params, shared, st);
     draw_bands(&painter, &coords, &xs, &views, st);
     draw_results(&painter, &coords, &xs, &views);
     match_panel::draw_overlay(&painter, &coords, st, analyzer.tilt);
@@ -1195,6 +1196,93 @@ fn draw_spectra(
         let pts: Vec<Pos2> = xs.iter().zip(&ys).map(|(&x, &y)| pos2(x, y)).collect();
         painter.add(EShape::line(pts, Stroke::new(1.2, with_alpha(theme::WARN, 0.7))));
     }
+}
+
+fn draw_spectral_curve(
+    painter: &egui::Painter,
+    c: &Coords,
+    xs: &[f32],
+    freqs: &[f64],
+    params: &EqParams,
+    shared: &Shared,
+    st: &UiState,
+) {
+    let sp = &params.spectral;
+    if st.show_spectral {
+        let lo = sp.low_cut.value() as f64;
+        let hi = sp.high_cut.value() as f64;
+        let range_stroke = Stroke::new(1.0, with_alpha(SPECTRAL_COLOR, 0.4));
+        if lo > 21.0 && lo >= c.fmin && lo <= c.fmax {
+            let x = c.x(lo);
+            painter.extend(EShape::dashed_line(
+                &[pos2(x, c.rect.top()), pos2(x, c.rect.bottom())],
+                range_stroke,
+                4.0,
+                4.0,
+            ));
+        }
+        if hi < 19_900.0 && hi >= c.fmin && hi <= c.fmax {
+            let x = c.x(hi);
+            painter.extend(EShape::dashed_line(
+                &[pos2(x, c.rect.top()), pos2(x, c.rect.bottom())],
+                range_stroke,
+                4.0,
+                4.0,
+            ));
+        }
+    }
+
+    if !sp.enabled.value() {
+        return;
+    }
+
+    let mut gr = [0.0f32; crate::spectral::SPECTRAL_BANDS];
+    let mut min_gr = 0.0f32;
+    for (dst, src) in gr.iter_mut().zip(&shared.spectral_gr_db) {
+        let v = src.load(Ordering::Relaxed);
+        *dst = v;
+        min_gr = min_gr.min(v);
+    }
+    if min_gr >= -0.02 {
+        return;
+    }
+
+    let band_f = crate::spectral::band_freqs();
+    let last = band_f.len() - 1;
+    let mut j = 0usize;
+    let curve_db: Vec<f32> = freqs
+        .iter()
+        .map(|&f| {
+            if f <= band_f[0] {
+                return gr[0];
+            }
+            if f >= band_f[last] {
+                return gr[last];
+            }
+            while j + 1 < last && band_f[j + 1] < f {
+                j += 1;
+            }
+            let t = ((f / band_f[j]).ln() / (band_f[j + 1] / band_f[j]).ln()).clamp(0.0, 1.0) as f32;
+            gr[j] + (gr[j + 1] - gr[j]) * t
+        })
+        .collect();
+
+    let zero = c.y(0.0);
+    painter.add(gradient_mesh(
+        xs,
+        |k| c.y(curve_db[k]),
+        c.rect,
+        zero,
+        (c.rect.height() * 0.18).max(40.0),
+        with_alpha(SPECTRAL_COLOR, 0.55),
+        with_alpha(SPECTRAL_COLOR, 0.10),
+    ));
+    let pts: Vec<Pos2> = xs
+        .iter()
+        .zip(&curve_db)
+        .map(|(&x, &db)| pos2(x, c.y(db).clamp(c.rect.top(), c.rect.bottom())))
+        .collect();
+    painter.add(EShape::line(pts, Stroke::new(1.5, with_alpha(SPECTRAL_COLOR, 0.9))));
 }
 
 /// Like `fill_mesh` between a curve and the 0 dB line, but the color fades from `edge` at the

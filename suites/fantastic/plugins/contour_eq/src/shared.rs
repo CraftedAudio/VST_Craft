@@ -2,10 +2,11 @@
 
 use crate::matching::{self, InstanceInfo, MatchShared};
 use crate::params::NUM_BANDS;
+use crate::spectral::SPECTRAL_BANDS;
 use atomic_float::AtomicF32;
 use nice_plug_egui::RepaintNotifier;
 use rtrb::{Consumer, Producer, RingBuffer};
-use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 const SPECTRUM_RING: usize = 1 << 15;
@@ -64,6 +65,14 @@ pub struct Shared {
     pub matching: MatchShared,
     /// This instance's entry in the process-wide instance registry.
     pub instance: Arc<InstanceInfo>,
+    /// Live per-band spectral gain reduction in dB (<= 0.0), for the display curve.
+    pub spectral_gr_db: [AtomicF32; SPECTRAL_BANDS],
+    /// Peak spectral gain reduction in dB (<= 0.0) across all bands.
+    pub spectral_peak_gr_db: AtomicF32,
+    /// Current reported spectral latency in samples (0 or `LP_LATENCY`).
+    pub spectral_latency: AtomicU32,
+    /// Whether an external side chain bus is currently connected/available.
+    pub spectral_sc_present: AtomicBool,
 }
 
 impl Shared {
@@ -81,6 +90,10 @@ impl Shared {
             repaint: RepaintNotifier::new(),
             matching: MatchShared::default(),
             instance: matching::register(),
+            spectral_gr_db: std::array::from_fn(|_| AtomicF32::new(0.0)),
+            spectral_peak_gr_db: AtomicF32::new(0.0),
+            spectral_latency: AtomicU32::new(0),
+            spectral_sc_present: AtomicBool::new(false),
         }
     }
 

@@ -8,14 +8,19 @@ mod matching;
 mod params;
 mod saturation;
 mod shared;
+mod spectral;
 
 use character::CharacterStage;
+use craft_dsp::dsp::DelayLine;
 use craft_dsp::filter::{design_band, BiquadState, Sos, MAX_SECTIONS};
 use engine::{solo_design, BandEngine, BlockValues, Route, BLOCK};
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditorState;
-use params::{AnalyzerSettings, EqParams, PanMode, NUM_BANDS};
+use params::{
+    AnalyzerSettings, EqParams, PanMode, SpectralOrder, SpectralSource, NUM_BANDS,
+};
 use shared::{spectrum_streams, Shared, SpectrumProducers};
+use spectral::{SpectralEngine, SpectralSettings, LP_LATENCY};
 use std::f64::consts::PI;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -36,6 +41,13 @@ pub struct ContourEq {
 
     /// Copy of the unprocessed input, used for bypass, solo, detection and the analyzer.
     dry: [Vec<f32>; 2],
+    /// Dry signal delayed to match `reported_latency` (0 in Zero Latency, `LP_LATENCY` in Linear Phase).
+    dry_delay: [DelayLine; 2],
+    dry_aligned: [Vec<f32>; 2],
+    /// Scratch buffer holding the trigger signal for `spectral`.
+    spec_trigger: [Vec<f32>; 2],
+    spectral: SpectralEngine,
+    reported_latency: u32,
 
     solo_sos: Sos,
     solo_states: [[BiquadState; MAX_SECTIONS]; 2],
@@ -75,6 +87,11 @@ impl Default for ContourEq {
             bands: Default::default(),
             character: CharacterStage::default(),
             dry: [Vec::new(), Vec::new()],
+            dry_delay: [DelayLine::new(LP_LATENCY), DelayLine::new(LP_LATENCY)],
+            dry_aligned: [Vec::new(), Vec::new()],
+            spec_trigger: [Vec::new(), Vec::new()],
+            spectral: SpectralEngine::default(),
+            reported_latency: 0,
             solo_sos: Sos::identity(),
             solo_states: [[BiquadState::default(); MAX_SECTIONS]; 2],
             solo_band: -1,
@@ -236,7 +253,7 @@ impl Plugin for ContourEq {
         &mut self,
         audio_io_layout: &AudioIOLayout,
         buffer_config: &BufferConfig,
-        _context: &mut impl ActivateContext<Self>,
+        context: &mut impl ActivateContext<Self>,
     ) -> bool {
         self.sample_rate = buffer_config.sample_rate as f64;
         let channels = audio_io_layout
@@ -253,9 +270,26 @@ impl Plugin for ContourEq {
         for d in &mut self.dry {
             d.resize(max, 0.0);
         }
+        for d in &mut self.dry_aligned {
+            d.resize(max, 0.0);
+        }
+        for s in &mut self.spec_trigger {
+            s.resize(max, 0.0);
+        }
         for band in &mut self.bands {
             band.deactivate();
         }
+        self.spectral.prepare(self.sample_rate);
+        self.spectral.set_initial_mode(self.params.spectral.mode.value());
+        let lat = self.spectral.latency_samples();
+        for d in &mut self.dry_delay {
+            *d = DelayLine::new(LP_LATENCY);
+            d.set_delay(lat as usize);
+        }
+        self.reported_latency = lat;
+        self.shared.spectral_latency.store(lat, Ordering::Relaxed);
+        context.set_latency_samples(lat);
+
         self.auto_gain_dirty = true;
         true
     }
@@ -268,6 +302,10 @@ impl Plugin for ContourEq {
             s.iter_mut().for_each(BiquadState::reset);
         }
         self.character.reset();
+        self.spectral.reset();
+        for d in &mut self.dry_delay {
+            d.reset();
+        }
         self.bypass_mix = if self.params.bypass.value() { 1.0 } else { 0.0 };
     }
 
@@ -275,7 +313,7 @@ impl Plugin for ContourEq {
         &mut self,
         buffer: &mut Buffer,
         aux: &mut AuxiliaryBuffers,
-        _context: &mut impl ProcessContext<Self>,
+        context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let num_samples = buffer.samples();
         let channels = buffer.channels().min(2);
@@ -308,6 +346,9 @@ impl Plugin for ContourEq {
             .first()
             .map(|b| b.as_slice_immutable())
             .filter(|s| !s.is_empty() && s[0].len() >= num_samples);
+        self.shared
+            .spectral_sc_present
+            .store(sidechain.is_some(), Ordering::Relaxed);
 
         let solo = self.shared.solo_band.load(Ordering::Relaxed);
         let character = params.character.value();
@@ -323,11 +364,87 @@ impl Plugin for ContourEq {
         }
         let analyzer = self.analyzer;
 
+        let sp = &params.spectral;
+        let spec_order = sp.order.value();
+        let spec_source = sp.source.value();
+        let spec_settings = SpectralSettings {
+            enabled: sp.enabled.value(),
+            mode: sp.mode.value(),
+            stereo_mode: sp.stereo_mode.value(),
+            depth: sp.depth.smoothed.next_step(num_samples as u32),
+            sharpness: sp.sharpness.smoothed.next_step(num_samples as u32),
+            threshold_db: sp.threshold.smoothed.next_step(num_samples as u32),
+            attack_s: (sp.attack.value() as f64) * 0.001,
+            release_s: (sp.release.value() as f64) * 0.001,
+            low_cut: sp.low_cut.smoothed.next_step(num_samples as u32),
+            high_cut: sp.high_cut.smoothed.next_step(num_samples as u32),
+            balance: sp.balance.smoothed.next_step(num_samples as u32),
+            stereo_link: sp.stereo_link.value(),
+            delta: sp.delta.value(),
+        };
+
+        // Pre-EQ spectral stage (when selected).
+        if spec_order == SpectralOrder::PreEq {
+            match spec_source {
+                SpectralSource::SideChain => {
+                    if let Some(sc) = sidechain {
+                        self.spec_trigger[0][..num_samples].copy_from_slice(&sc[0][..num_samples]);
+                        let sc1 = if sc.len() > 1 { &sc[1][..num_samples] } else { &sc[0][..num_samples] };
+                        self.spec_trigger[1][..num_samples].copy_from_slice(sc1);
+                    } else {
+                        self.spec_trigger[0][..num_samples].fill(0.0);
+                        self.spec_trigger[1][..num_samples].fill(0.0);
+                    }
+                }
+                SpectralSource::Internal => {
+                    self.spec_trigger[0][..num_samples].copy_from_slice(&self.dry[0][..num_samples]);
+                    self.spec_trigger[1][..num_samples].copy_from_slice(&self.dry[1][..num_samples]);
+                }
+            }
+            {
+                let (left, right) = io.split_at_mut(1);
+                let ch0 = &mut left[0][..num_samples];
+                let ch1 = if stereo { Some(&mut right[0][..num_samples]) } else { None };
+                self.spectral.process(
+                    ch0,
+                    ch1,
+                    &self.spec_trigger[0][..num_samples],
+                    &self.spec_trigger[1][..num_samples],
+                    &spec_settings,
+                );
+            }
+            let lat = self.spectral.latency_samples();
+            if lat != self.reported_latency {
+                self.reported_latency = lat;
+                self.shared.spectral_latency.store(lat, Ordering::Relaxed);
+                for d in &mut self.dry_delay {
+                    d.set_delay(lat as usize);
+                    d.reset();
+                }
+                context.set_latency_samples(lat);
+            }
+            for c in 0..2 {
+                if self.reported_latency == 0 {
+                    self.dry_aligned[c][..num_samples].copy_from_slice(&self.dry[c][..num_samples]);
+                } else {
+                    for i in 0..num_samples {
+                        self.dry_aligned[c][i] = self.dry_delay[c].process(self.dry[c][i]);
+                    }
+                }
+            }
+        }
+
+        // 24-band EQ stage.
         let mut start = 0;
         while start < num_samples {
             let len = BLOCK.min(num_samples - start);
             let end = start + len;
             let gain_scale = params.gain_scale.smoothed.next_step(len as u32) as f64 / 100.0;
+            let eq_det_dry = if spec_order == SpectralOrder::PreEq {
+                &self.dry_aligned
+            } else {
+                &self.dry
+            };
 
             // Per-band coefficient and dynamics update
             let mut any_ms = false;
@@ -360,7 +477,7 @@ impl Plugin for ContourEq {
                         let b = if sc.len() > 1 { &sc[1][start..end] } else { a };
                         [a, b]
                     }
-                    _ => [&self.dry[0][start..end], &self.dry[1][start..end]],
+                    _ => [&eq_det_dry[0][start..end], &eq_det_dry[1][start..end]],
                 };
                 band.detect(p, &v, src, stereo, sr);
                 if band.update(p, &v, gain_scale, stereo, sr) {
@@ -419,7 +536,66 @@ impl Plugin for ContourEq {
                 }
             }
 
-            // Output section
+            start = end;
+        }
+
+        // Post-EQ spectral stage (default).
+        if spec_order == SpectralOrder::PostEq {
+            match spec_source {
+                SpectralSource::SideChain => {
+                    if let Some(sc) = sidechain {
+                        self.spec_trigger[0][..num_samples].copy_from_slice(&sc[0][..num_samples]);
+                        let sc1 = if sc.len() > 1 { &sc[1][..num_samples] } else { &sc[0][..num_samples] };
+                        self.spec_trigger[1][..num_samples].copy_from_slice(sc1);
+                    } else {
+                        self.spec_trigger[0][..num_samples].fill(0.0);
+                        self.spec_trigger[1][..num_samples].fill(0.0);
+                    }
+                }
+                SpectralSource::Internal => {
+                    self.spec_trigger[0][..num_samples].copy_from_slice(&io[0][..num_samples]);
+                    let ch1_src = if stereo { &io[1][..num_samples] } else { &io[0][..num_samples] };
+                    self.spec_trigger[1][..num_samples].copy_from_slice(ch1_src);
+                }
+            }
+            {
+                let (left, right) = io.split_at_mut(1);
+                let ch0 = &mut left[0][..num_samples];
+                let ch1 = if stereo { Some(&mut right[0][..num_samples]) } else { None };
+                self.spectral.process(
+                    ch0,
+                    ch1,
+                    &self.spec_trigger[0][..num_samples],
+                    &self.spec_trigger[1][..num_samples],
+                    &spec_settings,
+                );
+            }
+            let lat = self.spectral.latency_samples();
+            if lat != self.reported_latency {
+                self.reported_latency = lat;
+                self.shared.spectral_latency.store(lat, Ordering::Relaxed);
+                for d in &mut self.dry_delay {
+                    d.set_delay(lat as usize);
+                    d.reset();
+                }
+                context.set_latency_samples(lat);
+            }
+            for c in 0..2 {
+                if self.reported_latency == 0 {
+                    self.dry_aligned[c][..num_samples].copy_from_slice(&self.dry[c][..num_samples]);
+                } else {
+                    for i in 0..num_samples {
+                        self.dry_aligned[c][i] = self.dry_delay[c].process(self.dry[c][i]);
+                    }
+                }
+            }
+        }
+
+        // Output section
+        let mut out_start = 0;
+        while out_start < num_samples {
+            let len = BLOCK.min(num_samples - out_start);
+            let out_end = out_start + len;
             let target_auto = if auto_gain_on { self.auto_gain_target } else { 1.0 };
             let auto_coef = 1.0 - (-(len as f64) / (0.05 * sr)).exp();
             self.auto_gain += (target_auto - self.auto_gain) * auto_coef;
@@ -427,7 +603,7 @@ impl Plugin for ContourEq {
             let soloing = (0..NUM_BANDS as i32).contains(&solo)
                 && self.bands[solo as usize].route != Route::Off;
 
-            for i in start..end {
+            for i in out_start..out_end {
                 let out_gain = util::db_to_gain(params.output_gain.smoothed.next());
                 let pan = params.output_pan.smoothed.next();
                 let (g0, g1) = ((1.0 - pan).min(1.0), (1.0 + pan).min(1.0));
@@ -436,7 +612,7 @@ impl Plugin for ContourEq {
                 for (c, x) in x.iter_mut().enumerate().take(channels) {
                     *x = if soloing {
                         self.solo_sos
-                            .process(&mut self.solo_states[c], self.dry[c][i] as f64)
+                            .process(&mut self.solo_states[c], self.dry_aligned[c][i] as f64)
                             as f32
                     } else {
                         self.character.process(character, c, io[c][i])
@@ -460,10 +636,10 @@ impl Plugin for ContourEq {
 
                 self.bypass_mix += (bypass_target - self.bypass_mix).clamp(-bypass_step, bypass_step);
                 for c in 0..channels {
-                    io[c][i] = x[c] * (1.0 - self.bypass_mix) + self.dry[c][i] * self.bypass_mix;
+                    io[c][i] = x[c] * (1.0 - self.bypass_mix) + self.dry_aligned[c][i] * self.bypass_mix;
                 }
             }
-            start = end;
+            out_start = out_end;
         }
 
         // Metering and analyzer feeds
@@ -479,7 +655,7 @@ impl Plugin for ContourEq {
 
         // EQ Match analysis (only runs while a match panel is open somewhere in the session)
         {
-            let dry = &self.dry;
+            let dry = &self.dry_aligned;
             let out: &[&mut [f32]] = io;
             let inv = 1.0 / channels as f32;
             let pre = (0..num_samples).map(|i| (dry[0][i] + dry[1][i]) * 0.5);
@@ -499,10 +675,22 @@ impl Plugin for ContourEq {
         }
 
         if editor_open {
+            for (dst, &src) in self
+                .shared
+                .spectral_gr_db
+                .iter()
+                .zip(&self.spectral.display_gr)
+            {
+                dst.store(src, Ordering::Relaxed);
+            }
+            self.shared
+                .spectral_peak_gr_db
+                .store(self.spectral.peak_gr_db, Ordering::Relaxed);
+
             let norm = 1.0 / channels as f32;
             for i in 0..num_samples {
                 if analyzer.pre {
-                    let pre = (self.dry[0][i] + if stereo { self.dry[1][i] } else { 0.0 }) * norm;
+                    let pre = (self.dry_aligned[0][i] + if stereo { self.dry_aligned[1][i] } else { 0.0 }) * norm;
                     let _ = self.producers.pre.push(pre);
                 }
                 if analyzer.post {
