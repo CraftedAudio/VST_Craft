@@ -40,14 +40,14 @@ dependencies = [
 
 [[package]]
 name = "aldebaran_dsp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "craft_tune",
 ]
 
 [[package]]
 name = "aldebaran_kit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "craft_gui",
  "egui",
@@ -248,7 +248,7 @@ dependencies = [
 
 [[package]]
 name = "audiocrew_dsp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "craft_dsp",
@@ -258,7 +258,7 @@ dependencies = [
 
 [[package]]
 name = "audiocrew_kit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "craft_gui",
  "egui",
@@ -274,7 +274,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "b_bender"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_kit",
@@ -289,7 +289,7 @@ dependencies = [
 
 [[package]]
 name = "b_comp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_kit",
@@ -303,7 +303,7 @@ dependencies = [
 
 [[package]]
 name = "b_debreath"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_kit",
@@ -318,7 +318,7 @@ dependencies = [
 
 [[package]]
 name = "b_delay"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_kit",
@@ -331,7 +331,7 @@ dependencies = [
 
 [[package]]
 name = "b_double"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -345,7 +345,7 @@ dependencies = [
 
 [[package]]
 name = "b_fader"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -359,7 +359,7 @@ dependencies = [
 
 [[package]]
 name = "b_harmony"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_kit",
@@ -373,7 +373,7 @@ dependencies = [
 
 [[package]]
 name = "b_lufs"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "breakers_dsp",
  "breakers_kit",
@@ -388,7 +388,7 @@ dependencies = [
 
 [[package]]
 name = "b_max2"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -402,7 +402,7 @@ dependencies = [
 
 [[package]]
 name = "b_max3"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -416,7 +416,7 @@ dependencies = [
 
 [[package]]
 name = "b_pitch"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "breakers_kit",
  "breakers_pitch",
@@ -433,7 +433,7 @@ dependencies = [
 
 [[package]]
 name = "b_pitch_rt"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "breakers_kit",
  "breakers_pitch",
@@ -446,7 +446,7 @@ dependencies = [
 
 [[package]]
 name = "b_reverb"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_kit",
@@ -461,7 +461,7 @@ dependencies = [
 
 [[package]]
 name = "b_stereo"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -553,7 +553,7 @@ dependencies = [
 
 [[package]]
 name = "breakers_dsp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "craft_dsp",
  "num-complex",
@@ -562,7 +562,7 @@ dependencies = [
 
 [[package]]
 name = "breakers_kit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "craft_gui",
@@ -573,7 +573,7 @@ dependencies = [
 
 [[package]]
 name = "breakers_pitch"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "breakers_kit",
  "craft_tune",
@@ -632,7 +632,7 @@ dependencies = [
 
 [[package]]
 name = "c_bus_4000g"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -646,7 +646,7 @@ dependencies = [
 
 [[package]]
 name = "c_fet_76"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -660,7 +660,7 @@ dependencies = [
 
 [[package]]
 name = "c_opto_2a"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -674,7 +674,7 @@ dependencies = [
 
 [[package]]
 name = "c_opto_3a"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -688,7 +688,7 @@ dependencies = [
 
 [[package]]
 name = "c_strip_4000e"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -738,7 +738,7 @@ dependencies = [
 
 [[package]]
 name = "canopy"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "craft_dsp",
@@ -789,7 +789,7 @@ dependencies = [
 
 [[package]]
 name = "cellar"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "craft_dsp",
@@ -824,7 +824,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "chorale"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aldebaran_kit",
  "atomic_float",
@@ -942,7 +942,7 @@ dependencies = [
 
 [[package]]
 name = "contour_eq"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "craft_dsp",
@@ -1095,7 +1095,7 @@ dependencies = [
 
 [[package]]
 name = "craft_dsp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "num-complex",
  "realfft",
@@ -1103,7 +1103,7 @@ dependencies = [
 
 [[package]]
 name = "craft_gui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "craft_dsp",
  "dirs",
@@ -1118,7 +1118,7 @@ dependencies = [
 
 [[package]]
 name = "craft_mod"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "craft_gui",
@@ -1130,7 +1130,7 @@ dependencies = [
 
 [[package]]
 name = "craft_tune"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "craft_dsp",
  "hound",
@@ -1326,7 +1326,7 @@ checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
 name = "dragtime"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "audiocrew_dsp",
@@ -1465,7 +1465,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "eraverb"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "craft_dsp",
@@ -1504,7 +1504,7 @@ dependencies = [
 
 [[package]]
 name = "exosphere"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "craft_dsp",
@@ -1530,7 +1530,7 @@ checksum = "af9673d8203fcb076b19dfd17e38b3d4ae9f44959416ea532ce72415a6020365"
 
 [[package]]
 name = "f_channel"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -1546,7 +1546,7 @@ dependencies = [
 
 [[package]]
 name = "f_comp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -1560,7 +1560,7 @@ dependencies = [
 
 [[package]]
 name = "f_vox"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -1574,7 +1574,7 @@ dependencies = [
 
 [[package]]
 name = "fantastic_kit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "craft_gui",
 ]
@@ -1640,14 +1640,14 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "folkvang_dsp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "craft_dsp",
 ]
 
 [[package]]
 name = "folkvang_kit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "craft_gui",
  "egui",
@@ -1732,7 +1732,7 @@ dependencies = [
 
 [[package]]
 name = "g_drumtrigger"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -1760,7 +1760,7 @@ dependencies = [
 
 [[package]]
 name = "g_tube2"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -1774,7 +1774,7 @@ dependencies = [
 
 [[package]]
 name = "g_tubemini"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -2231,7 +2231,7 @@ dependencies = [
 
 [[package]]
 name = "keysense"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aldebaran_kit",
  "atomic_float",
@@ -2251,7 +2251,7 @@ dependencies = [
 
 [[package]]
 name = "kiln"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "craft_dsp",
@@ -2280,7 +2280,7 @@ dependencies = [
 
 [[package]]
 name = "latch"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "craft_dsp",
@@ -2630,7 +2630,7 @@ checksum = "2bf50223579dc7cdcfb3bfcacf7069ff68243f8c363f62ffa99cf000a6b9c451"
 
 [[package]]
 name = "nucleon_dsp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "breakers_dsp",
  "craft_dsp",
@@ -2641,7 +2641,7 @@ dependencies = [
 
 [[package]]
 name = "nucleon_kit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "craft_gui",
  "egui",
@@ -3240,7 +3240,7 @@ dependencies = [
 
 [[package]]
 name = "powerdown"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "audiocrew_dsp",
@@ -3402,7 +3402,7 @@ dependencies = [
 
 [[package]]
 name = "refrain"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "craft_dsp",
@@ -3580,7 +3580,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "s_bigvocal"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -3594,7 +3594,7 @@ dependencies = [
 
 [[package]]
 name = "s_channel"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -3608,7 +3608,7 @@ dependencies = [
 
 [[package]]
 name = "s_effects"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -3622,7 +3622,7 @@ dependencies = [
 
 [[package]]
 name = "s_space"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -3636,7 +3636,7 @@ dependencies = [
 
 [[package]]
 name = "s_stack"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -3655,7 +3655,7 @@ dependencies = [
 
 [[package]]
 name = "s_tame"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -3669,7 +3669,7 @@ dependencies = [
 
 [[package]]
 name = "s_vocals"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -3801,7 +3801,7 @@ dependencies = [
 
 [[package]]
 name = "shellac"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "craft_dsp",
@@ -3821,7 +3821,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "shush"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "craft_dsp",
@@ -3898,7 +3898,7 @@ dependencies = [
 
 [[package]]
 name = "soundsculptor"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "audiocrew_dsp",
@@ -4124,7 +4124,7 @@ dependencies = [
 
 [[package]]
 name = "tandem"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aldebaran_kit",
  "atomic_float",
@@ -4140,7 +4140,7 @@ dependencies = [
 
 [[package]]
 name = "taper"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "craft_dsp",
@@ -4176,7 +4176,7 @@ dependencies = [
 
 [[package]]
 name = "terrace"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "craft_dsp",
@@ -4518,7 +4518,7 @@ checksum = "7cc1186384beb7dd8eedea376413fd654937285ea6c9cfbb928dc3043ea4b606"
 
 [[package]]
 name = "v_adt_66"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -4532,7 +4532,7 @@ dependencies = [
 
 [[package]]
 name = "v_master_410"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -4546,7 +4546,7 @@ dependencies = [
 
 [[package]]
 name = "v_mu_670"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -4560,7 +4560,7 @@ dependencies = [
 
 [[package]]
 name = "v_peq_1a"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -4574,7 +4574,7 @@ dependencies = [
 
 [[package]]
 name = "v_tape_15"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -4588,7 +4588,7 @@ dependencies = [
 
 [[package]]
 name = "v_tape_37"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atomic_float",
  "breakers_dsp",
@@ -4641,7 +4641,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vocalpitch_pro"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aldebaran_dsp",
  "aldebaran_kit",
@@ -4661,7 +4661,7 @@ dependencies = [
 
 [[package]]
 name = "vocalpitch_rt"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aldebaran_dsp",
  "aldebaran_kit",
@@ -5295,7 +5295,7 @@ checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "nice-plug-xtask",
