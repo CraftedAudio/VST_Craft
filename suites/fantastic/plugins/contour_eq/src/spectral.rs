@@ -1,6 +1,11 @@
 //! Dual-backend spectral ducking / carving engine:
-//! - Zero Latency: 48-band ERB-spaced Cytomic ZDF SVF bell bank with SVF bandpass detectors.
+//! - Zero Latency: 48-band ERB-spaced bank of state variable bell filters
+//!   (`craft_dsp::filter::SvfBell`) with state variable band-pass detectors.
 //! - Linear Phase: Windowed Overlap-Add linear-convolution FIR via `realfft`.
+//!
+//! Sources: the ERB-rate scale is from B. R. Glasberg and B. C. J. Moore, "Derivation of
+//! auditory filter shapes from notched-noise data", Hearing Research 47 (1990); the filters
+//! follow the paper cited in `craft_dsp::filter::svf`.
 
 use crate::params::{ms_weights, SpectralMode, SpectralStereo};
 use craft_dsp::dsp::{time_coef, DelayLine};
@@ -176,7 +181,7 @@ fn channel_weights(balance: f32, stereo: bool) -> [f32; 2] {
 }
 
 // ============================================================================
-// Backend 1: Zero Latency (48-band ERB Cytomic ZDF SVF Bank)
+// Backend 1: Zero Latency (48-band ERB state variable filter bank)
 // ============================================================================
 
 const ZL_BLOCK: usize = 32;

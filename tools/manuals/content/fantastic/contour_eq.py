@@ -47,10 +47,11 @@ MANUAL = {
             (8, 0.955, 0.45, "Output meter", "Output level."),
             (9, 0.02, 0.93, "EQ Sketch", "Draw a curve."),
             (10, 0.125, 0.93, "EQ Match", "Match a reference."),
-            (11, 0.285, 0.93, "Analyzer", "Analyzer settings."),
-            (12, 0.79, 0.93, "Character", "Clean, Subtle or Warm."),
-            (13, 0.895, 0.93, "Output", "Output gain, pan, phase, auto gain, gain scale."),
-            (14, 0.955, 0.93, "Bypass", "Soft bypass."),
+            (11, 0.19, 0.93, "Spectral", "Automatic carving from the side chain or the track itself."),
+            (12, 0.285, 0.93, "Analyzer", "Analyzer settings."),
+            (13, 0.79, 0.93, "Character", "Clean, Subtle or Warm."),
+            (14, 0.895, 0.93, "Output", "Output gain, pan, phase, auto gain, gain scale."),
+            (15, 0.955, 0.93, "Bypass", "Soft bypass."),
         ],
     },
     "sections": [
@@ -73,7 +74,7 @@ MANUAL = {
                 ("img", {"image": "contour_eq_band.png", "crop": (0.6, 0.25, 0.8, 0.36), "width": 0.4, "max_height": 0.9}),
                 ("p", ["Hover over a band to see its shape, frequency, gain and Q. **Solo** (hold) lets you hear only the region the band affects; for cut filters you hear what is being removed. While holding Solo, move the mouse to sweep the band and listen as it goes; small movements are ignored, so a steady hold only listens. **On** bypasses the band and **x** deletes it."]),
                 ("h", "The band panel"),
-                ("img", {"image": "contour_eq_band.png", "crop": (0.315, 0.76, 0.905, 0.925), "max_height": 1.4}),
+                ("img", {"image": "contour_eq_band.png", "crop": (0.29, 0.735, 0.93, 0.92), "max_height": 1.4}),
                 ("controls", [
                     ("ON", "On / off", "Enables the band."),
                     ("Shape", "10 shapes", "Bell, Low Shelf, Low Cut, High Shelf, High Cut, Notch, Band Pass, Tilt Shelf, Flat Tilt, All Pass."),
@@ -108,7 +109,8 @@ MANUAL = {
             "title": "Spectral Sidechain Carving",
             "lead": "Automatic full-spectrum ducking and resonance suppression driven by the side chain or the input itself.",
             "blocks": [
-                ("p", ["Click **Spectral** in the bottom bar to open the Spectral carving stage. Unlike the 24 manual bands, Spectral continuously tracks the detector spectrum and attenuates only the frequencies that cross the threshold. A translucent cyan curve on the display shows the live reduction."]),
+                ("img", {"image": "contour_eq_spectral.png", "crop": (0.0, 0.05, 1.0, 0.94), "max_height": 2.6}),
+                ("p", ["Click **Spectral** in the bottom bar to open the Spectral carving stage. Unlike the 24 manual bands, Spectral continuously tracks the detector spectrum and attenuates only the frequencies that cross the threshold. A translucent cyan curve on the display shows the live reduction, and the **Spectral** button shows the deepest cut in dB."]),
                 ("h", "Modes and routing"),
                 ("controls", [
                     ("Mode", "Zero Latency / Linear Phase", "**Zero Latency** uses a 48-band ERB-spaced state-variable filter bank with zero audio or detector lag. **Linear Phase** uses a windowed overlap-add FIR filter (1536 samples PDC) for full bin resolution and phase coherence."),

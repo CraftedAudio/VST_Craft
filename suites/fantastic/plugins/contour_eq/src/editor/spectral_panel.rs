@@ -150,54 +150,68 @@ pub fn show(
 
                     // Main DSP knobs
                     ui.horizontal(|ui| {
-                        ui.add(
-                            Knob::new(&sp.depth, setter, "DEPTH")
-                                .color(SPECTRAL_COLOR)
-                                .diameter(46.0),
-                        )
-                        .on_hover_text("Overall carving depth (0 % is flat)");
-                        ui.add(
-                            Knob::new(&sp.sharpness, setter, "SHARP")
-                                .color(SPECTRAL_COLOR)
-                                .diameter(46.0),
-                        )
-                        .on_hover_text("0 % = broad tonal carving; 100 % = surgical peak & harmonic ducking");
-                        ui.add(
-                            Knob::new(&sp.threshold, setter, "THRESH")
-                                .color(SPECTRAL_COLOR)
-                                .diameter(46.0),
-                        )
-                        .on_hover_text("Level above which the detector starts carving");
-                        ui.add(
-                            Knob::new(&sp.attack, setter, "ATTACK")
-                                .color(SPECTRAL_COLOR)
-                                .diameter(46.0),
-                        )
-                        .on_hover_text("How fast carving responds to peaks");
-                        ui.add(
-                            Knob::new(&sp.release, setter, "RELEASE")
-                                .color(SPECTRAL_COLOR)
-                                .diameter(46.0),
-                        )
-                        .on_hover_text("How fast carving recovers after peaks drop");
+                        valued(ui, &sp.depth, |ui| {
+                            ui.add(
+                                Knob::new(&sp.depth, setter, "DEPTH")
+                                    .color(SPECTRAL_COLOR)
+                                    .diameter(46.0),
+                            )
+                            .on_hover_text("Overall carving depth (0 % is flat)");
+                        });
+                        valued(ui, &sp.sharpness, |ui| {
+                            ui.add(
+                                Knob::new(&sp.sharpness, setter, "SHARP")
+                                    .color(SPECTRAL_COLOR)
+                                    .diameter(46.0),
+                            )
+                            .on_hover_text("0 % = broad tonal carving; 100 % = surgical peak & harmonic ducking");
+                        });
+                        valued(ui, &sp.threshold, |ui| {
+                            ui.add(
+                                Knob::new(&sp.threshold, setter, "THRESH")
+                                    .color(SPECTRAL_COLOR)
+                                    .diameter(46.0),
+                            )
+                            .on_hover_text("Level above which the detector starts carving");
+                        });
+                        valued(ui, &sp.attack, |ui| {
+                            ui.add(
+                                Knob::new(&sp.attack, setter, "ATTACK")
+                                    .color(SPECTRAL_COLOR)
+                                    .diameter(46.0),
+                            )
+                            .on_hover_text("How fast carving responds to peaks");
+                        });
+                        valued(ui, &sp.release, |ui| {
+                            ui.add(
+                                Knob::new(&sp.release, setter, "RELEASE")
+                                    .color(SPECTRAL_COLOR)
+                                    .diameter(46.0),
+                            )
+                            .on_hover_text("How fast carving recovers after peaks drop");
+                        });
                     });
 
                     ui.separator();
 
                     // Range & Stereo controls
                     ui.horizontal(|ui| {
-                        ui.add(
-                            Knob::new(&sp.low_cut, setter, "LOW CUT")
-                                .color(theme::ACTIVE)
-                                .diameter(38.0),
-                        )
-                        .on_hover_text("Ignore frequencies below this cutoff");
-                        ui.add(
-                            Knob::new(&sp.high_cut, setter, "HIGH CUT")
-                                .color(theme::ACTIVE)
-                                .diameter(38.0),
-                        )
-                        .on_hover_text("Ignore frequencies above this cutoff");
+                        valued(ui, &sp.low_cut, |ui| {
+                            ui.add(
+                                Knob::new(&sp.low_cut, setter, "LOW CUT")
+                                    .color(theme::ACTIVE)
+                                    .diameter(38.0),
+                            )
+                            .on_hover_text("Ignore frequencies below this cutoff");
+                        });
+                        valued(ui, &sp.high_cut, |ui| {
+                            ui.add(
+                                Knob::new(&sp.high_cut, setter, "HIGH CUT")
+                                    .color(theme::ACTIVE)
+                                    .diameter(38.0),
+                            )
+                            .on_hover_text("Ignore frequencies above this cutoff");
+                        });
 
                         if stereo {
                             ui.separator();
@@ -223,4 +237,18 @@ pub fn show(
         });
 
     st.overlays.push(area.response.rect);
+}
+
+/// A knob with its value written underneath, so the panel reads at a glance (the knob itself
+/// shows its label, and the value only while hovered).
+fn valued(ui: &mut Ui, param: &FloatParam, knob: impl FnOnce(&mut Ui)) {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        knob(ui);
+        let width = ui.min_rect().width();
+        ui.add_sized(
+            [width, 12.0],
+            egui::Label::new(RichText::new(param.to_string()).size(10.0).color(theme::TEXT)),
+        );
+    });
 }

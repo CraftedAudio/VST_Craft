@@ -1,5 +1,8 @@
 //! A state variable filter (topology-preserving transform, after Andrew Simper).
 //!
+//! Source: A. Simper, "Linear Trapezoidal Integrated SVF" (technical paper, 2013), which
+//! derives the low, band and high pass outputs and the bell response used by [`SvfBell`].
+//!
 //! Cheap to retune every sample, stable under fast modulation, and gives low, band and high
 //! pass outputs at once. Use it for filters that move (feedback loops, sweeps, LFOs); use
 //! [`super::design`] for static EQ curves.

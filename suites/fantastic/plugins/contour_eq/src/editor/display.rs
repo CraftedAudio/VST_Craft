@@ -403,8 +403,10 @@ pub fn show(
             } else {
                 "Click to add a band, or drag from left to right to sketch a curve"
             };
+            // Below the Spectral range tags while they're shown
+            let y = plot.top() + if st.show_spectral { 30.0 } else { 14.0 };
             painter.text(
-                pos2(plot.center().x, plot.top() + 14.0),
+                pos2(plot.center().x, y),
                 Align2::CENTER_CENTER,
                 hint,
                 FontId::proportional(12.0),
