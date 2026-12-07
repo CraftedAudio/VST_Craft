@@ -228,6 +228,179 @@ pub enum PanMode {
     MidSide,
 }
 
+#[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpectralMode {
+    #[id = "zl"]
+    #[name = "Zero Latency"]
+    ZeroLatency,
+    #[id = "lp"]
+    #[name = "Linear Phase"]
+    LinearPhase,
+}
+
+#[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpectralSource {
+    #[id = "sc"]
+    #[name = "Side Chain"]
+    SideChain,
+    #[id = "int"]
+    #[name = "Internal"]
+    Internal,
+}
+
+#[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpectralOrder {
+    #[id = "post"]
+    #[name = "Post-EQ"]
+    PostEq,
+    #[id = "pre"]
+    #[name = "Pre-EQ"]
+    PreEq,
+}
+
+#[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpectralStereo {
+    #[id = "ms"]
+    #[name = "M/S"]
+    MidSide,
+    #[id = "lr"]
+    #[name = "L/R"]
+    LeftRight,
+}
+
+#[derive(Params)]
+pub struct SpectralParams {
+    #[id = "on"]
+    pub enabled: BoolParam,
+    #[id = "mode"]
+    pub mode: EnumParam<SpectralMode>,
+    #[id = "src"]
+    pub source: EnumParam<SpectralSource>,
+    #[id = "order"]
+    pub order: EnumParam<SpectralOrder>,
+    #[id = "depth"]
+    pub depth: FloatParam,
+    #[id = "sharp"]
+    pub sharpness: FloatParam,
+    #[id = "thresh"]
+    pub threshold: FloatParam,
+    #[id = "att"]
+    pub attack: FloatParam,
+    #[id = "rel"]
+    pub release: FloatParam,
+    #[id = "lo"]
+    pub low_cut: FloatParam,
+    #[id = "hi"]
+    pub high_cut: FloatParam,
+    #[id = "stmode"]
+    pub stereo_mode: EnumParam<SpectralStereo>,
+    #[id = "bal"]
+    pub balance: FloatParam,
+    #[id = "link"]
+    pub stereo_link: FloatParam,
+    #[id = "delta"]
+    pub delta: BoolParam,
+    #[id = "listen"]
+    pub listen: BoolParam,
+}
+
+impl Default for SpectralParams {
+    fn default() -> Self {
+        Self {
+            enabled: BoolParam::new("Spectral Enabled", false),
+            mode: EnumParam::new("Spectral Mode", SpectralMode::ZeroLatency),
+            source: EnumParam::new("Spectral Source", SpectralSource::SideChain),
+            order: EnumParam::new("Spectral Order", SpectralOrder::PostEq),
+            depth: FloatParam::new("Spectral Depth", 40.0, FloatRange::Linear { min: 0.0, max: 100.0 })
+                .with_smoother(SmoothingStyle::Linear(30.0))
+                .with_unit("%")
+                .with_value_to_string(formatters::v2s_f32_rounded(0)),
+            sharpness: FloatParam::new("Spectral Sharpness", 35.0, FloatRange::Linear { min: 0.0, max: 100.0 })
+                .with_smoother(SmoothingStyle::Linear(30.0))
+                .with_unit("%")
+                .with_value_to_string(formatters::v2s_f32_rounded(0)),
+            threshold: FloatParam::new("Spectral Threshold", -24.0, FloatRange::Linear { min: -60.0, max: 0.0 })
+                .with_smoother(SmoothingStyle::Linear(20.0))
+                .with_value_to_string(Arc::new(|v| format!("{v:.1} dB")))
+                .with_string_to_value(Arc::new(|s| units::parse_db(s).map(|v| v as f32))),
+            attack: FloatParam::new(
+                "Spectral Attack",
+                8.0,
+                FloatRange::Skewed {
+                    min: 0.5,
+                    max: 200.0,
+                    factor: FloatRange::skew_factor(-2.0),
+                },
+            )
+            .with_value_to_string(Arc::new(|v| format!("{v:.1} ms")))
+            .with_string_to_value(Arc::new(|s| s.trim().trim_end_matches("ms").trim().parse().ok())),
+            release: FloatParam::new(
+                "Spectral Release",
+                120.0,
+                FloatRange::Skewed {
+                    min: 10.0,
+                    max: 1000.0,
+                    factor: FloatRange::skew_factor(-2.0),
+                },
+            )
+            .with_value_to_string(Arc::new(|v| format!("{v:.0} ms")))
+            .with_string_to_value(Arc::new(|s| s.trim().trim_end_matches("ms").trim().parse().ok())),
+            low_cut: FloatParam::new(
+                "Spectral Low Cut",
+                20.0,
+                FloatRange::Skewed {
+                    min: 20.0,
+                    max: 20_000.0,
+                    factor: FloatRange::skew_factor(-2.0),
+                },
+            )
+            .with_smoother(SmoothingStyle::Logarithmic(30.0))
+            .with_value_to_string(Arc::new(|v| units::format_freq(v as f64)))
+            .with_string_to_value(Arc::new(|s| units::parse_freq(s).map(|v| v as f32))),
+            high_cut: FloatParam::new(
+                "Spectral High Cut",
+                20_000.0,
+                FloatRange::Skewed {
+                    min: 20.0,
+                    max: 20_000.0,
+                    factor: FloatRange::skew_factor(-2.0),
+                },
+            )
+            .with_smoother(SmoothingStyle::Logarithmic(30.0))
+            .with_value_to_string(Arc::new(|v| units::format_freq(v as f64)))
+            .with_string_to_value(Arc::new(|s| units::parse_freq(s).map(|v| v as f32))),
+            stereo_mode: EnumParam::new("Spectral Stereo Mode", SpectralStereo::MidSide),
+            balance: FloatParam::new("Spectral Balance", 0.0, FloatRange::Linear { min: -100.0, max: 100.0 })
+                .with_smoother(SmoothingStyle::Linear(30.0))
+                .with_value_to_string(Arc::new(|v| {
+                    let (a, b) = ms_weights(v as f64);
+                    if a >= 0.999 && b >= 0.999 {
+                        "Center".to_string()
+                    } else if b <= 0.001 {
+                        "Left / Mid".to_string()
+                    } else if a <= 0.001 {
+                        "Right / Side".to_string()
+                    } else {
+                        format!("{:.0} / {:.0}", a * 100.0, b * 100.0)
+                    }
+                }))
+                .with_string_to_value(Arc::new(|s| {
+                    let t = s.trim();
+                    if t.eq_ignore_ascii_case("center") {
+                        Some(0.0)
+                    } else {
+                        t.trim_end_matches('%').trim().parse().ok()
+                    }
+                })),
+            stereo_link: FloatParam::new("Spectral Stereo Link", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 })
+                .with_unit("%")
+                .with_value_to_string(formatters::v2s_f32_rounded(0)),
+            delta: BoolParam::new("Spectral Delta", false),
+            listen: BoolParam::new("Spectral Listen", false),
+        }
+    }
+}
+
 /// Analyzer settings, persisted with the plugin state but not automatable.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct AnalyzerSettings {
@@ -546,6 +719,9 @@ pub struct EqParams {
     #[id = "bypass"]
     pub bypass: BoolParam,
 
+    #[nested(id_prefix = "spec", group = "Spectral")]
+    pub spectral: SpectralParams,
+
     #[persist = "analyzer"]
     pub analyzer: Arc<RwLock<AnalyzerSettings>>,
     #[persist = "display"]
@@ -596,6 +772,8 @@ impl Default for EqParams {
             .with_value_to_string(formatters::v2s_f32_rounded(0)),
             character: EnumParam::new("Character", Character::Clean),
             bypass: BoolParam::new("Bypass", false),
+
+            spectral: SpectralParams::default(),
 
             analyzer: Arc::new(RwLock::new(AnalyzerSettings::default())),
             display: Arc::new(RwLock::new(DisplaySettings::default())),

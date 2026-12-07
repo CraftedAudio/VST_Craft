@@ -8,7 +8,7 @@ Suite identity: `crates/fantastic_kit` (vendor, CLAP prefix `com.fantasticplugin
 
 | Screenshot | Plugin | Status | Description |
 |---|---|---|---|
-| <a href="../../tools/manuals/screens/contour_eq_hero.png"><img src="../../tools/manuals/screens/contour_eq_hero.png" alt="Contour EQ" width="360"></a> | **Contour EQ** (`plugins/contour_eq`) | Phase 2 | 24-band dynamic parametric EQ with per-band saturation, M/S Blend, spectrum display, EQ Match and EQ Sketch |
+| <a href="../../tools/manuals/screens/contour_eq_hero.png"><img src="../../tools/manuals/screens/contour_eq_hero.png" alt="Contour EQ" width="360"></a> | **Contour EQ** (`plugins/contour_eq`) | Phase 2 | 24-band dynamic parametric EQ with Spectral carving, per-band saturation, M/S Blend, spectrum display, EQ Match and EQ Sketch |
 | <a href="../../tools/manuals/screens/taper_hero.png"><img src="../../tools/manuals/screens/taper_hero.png" alt="Taper" width="360"></a> | **Taper** (`plugins/taper`) | Phase 1 | Compressor with 14 styles, analog character, side chain EQ and oversampling |
 | <a href="../../tools/manuals/screens/canopy_hero.png"><img src="../../tools/manuals/screens/canopy_hero.png" alt="Canopy" width="360"></a> | **Canopy** (`plugins/canopy`) | Phase 1 | Mastering limiter with 8 styles, true peak limiting, loudness metering and dither |
 | <a href="../../tools/manuals/screens/shush_hero.png"><img src="../../tools/manuals/screens/shush_hero.png" alt="Shush" width="360"></a> | **Shush** (`plugins/shush`) | Phase 1 | De-esser with Single Vocal detection, split band processing and a trigger spectrum |
@@ -30,7 +30,7 @@ Every plugin has a preset bar in its top bar: `<` and `>` step through presets, 
 - **Format**: one human-readable JSON file per preset (`.fppreset`), keyed by stable parameter IDs. Parameters missing from a preset load at their defaults, so presets stay loadable as plugins gain parameters.
 - **Categories**: subfolders. Type `Folder/Name` in Save As to create one.
 - **Factory presets**: written to `Presets\Factory` the first time the browser is opened, and restorable with *Restore Factory*. When an update ships a different factory set, the missing presets are added the next time the browser opens (existing files are never overwritten). Factory presets can't be overwritten from the browser (use Save As).
-- **Factory libraries** (about 280 presets in total), organized by instrument and task and based on common published starting points (EQ frequency charts, compression, gating and reverb cheat sheets, streaming loudness targets): Contour EQ 57 (drums, bass, guitars, keys and synths, vocals, strings and brass, mix bus, mastering, a Dynamic folder for de-essing, plosives, resonances and side chain pockets, and a Color folder for band saturation and M/S Blend), Taper 48, Kiln 44, Cellar 34, Terrace 31, Latch 28, Canopy 24, Shush 24. They're starting points: set the threshold or gain to your material first.
+- **Factory libraries** (about 285 presets in total), organized by instrument and task and based on common published starting points (EQ frequency charts, compression, gating and reverb cheat sheets, streaming loudness targets): Contour EQ 61 (drums, bass, guitars, keys and synths, vocals, strings and brass, mix bus, mastering, a Dynamic folder for de-essing, plosives, resonances and side chain pockets, a Color folder for band saturation and M/S Blend, and a Spectral folder for sidechain carving and internal resonance suppression), Taper 48, Kiln 44, Cellar 34, Terrace 31, Latch 28, Canopy 24, Shush 24. They're starting points: set the threshold or gain to your material first.
 - **Default Setting**: *Save as Default* stores `Default Setting.fppreset`, which new instances start from. Projects saved in your DAW still restore their own settings.
 - **Not stored in presets**: GUI settings (display ranges, meter scale, layout) and monitoring switches (bypass, audition), so loading a preset never bypasses the plugin or leaves you listening to the side chain.
 - Presets are applied as regular parameter changes through the host: they're undoable, show up in automation lanes, and never block the plugin window (a full state load waits on the audio thread, which can hang in hosts that stop processing bypassed plugins).
@@ -55,6 +55,7 @@ Contour EQ's EQ Match reference spectra live next to the presets, in `Documents\
 - **Character modes**: Clean, Subtle, Warm saturation
 - **Undo/redo and A/B comparison**, resizable window, display range ±3/6/12/30 dB with auto-expand
 - **EQ Sketch**: draw a curve from left to right and bands are added along the way. Each excursion from the 0 dB line becomes one band; strokes that start at the left edge or end at the right edge become shelves, or cuts when drawn all the way down; deep, narrow dips become notches; steepness sets Q and slope. Moving back to the left erases and lets you redraw. Starts automatically when there are no bands (toggle in the background right-click menu), or with the *EQ Sketch* button at any time.
+- **Spectral carving**: full-spectrum automatic ducking and resonance suppression driven by either the external **Side Chain** or **Internal** signal, switchable between **Zero Latency** (48-band ERB-spaced state-variable filter bank) and **Linear Phase** (windowed overlap-add FIR, 1536 samples PDC), with **Sharpness** (broad tonal carving to surgical peak suppression), **Pre-EQ / Post-EQ** routing, draggable **Low Cut / High Cut** range lines, **M/S** or **L/R** Balance, **Stereo Link**, **Delta** and **Listen** auditioning, and a live translucent reduction curve on the display
 - **EQ Match**: analyzes the plugin input and a reference, shows both spectra and the difference curve, then proposes bands, with a *Detail* slider for how many. Reference sources:
   - **Another track**: any other Contour EQ instance in the session, listed by track name (its post-EQ output is analyzed even while its window is closed)
   - **Side chain**: route any track into the side chain input
@@ -64,8 +65,7 @@ Contour EQ's EQ Match reference spectra live next to the presets, in `Documents\
 
 ### Planned (not yet implemented)
 
-- Natural Phase and Linear Phase processing modes
-- Spectral dynamics
+- Natural Phase and Linear Phase processing modes for the 24 parametric EQ bands
 - Spectrum Grab
 - Instance list and collision detection (the cross-instance registry used by EQ Match is the foundation for this)
 - Audible preview of EQ Match bands before *Finish* (the proposal is currently shown as a curve)

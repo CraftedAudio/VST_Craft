@@ -10,7 +10,7 @@ use craft_gui::suite::PluginId;
 pub const PLUGIN: PluginId = PluginId::new(&fantastic_kit::SUITE, "Contour EQ");
 
 /// Monitoring states that presets never store or change.
-pub const NOT_IN_PRESETS: &[&str] = &["bypass"];
+pub const NOT_IN_PRESETS: &[&str] = &["bypass", "spec_delta", "spec_listen"];
 
 pub static FACTORY: &[FactoryPreset] = &[
     // ---- Basics ----
@@ -553,6 +553,49 @@ pub static FACTORY: &[FactoryPreset] = &[
             ("used_1", B(true)), ("shape_1", E("High Shelf")), ("freq_1", F(6000.0)), ("gain_1", F(2.0)),
             ("place_1", E("M/S Blend")), ("msblend_1", F(40.0)), ("msfreq_1", F(0.5)), ("msgain_1", F(1.0)),
             ("sattype_1", E("Sheen")), ("satamt_1", F(30.0)),
+        ],
+    },
+    // ---- Spectral ----
+    FactoryPreset {
+        folder: "Spectral",
+        name: "Sidechain Vocal Pocket",
+        description: "Carves mid-focused space in a mix or bus from a vocal side chain",
+        values: &[
+            ("spec_on", B(true)), ("spec_mode", E("Zero Latency")), ("spec_src", E("Side Chain")),
+            ("spec_depth", F(45.0)), ("spec_sharp", F(30.0)),
+            ("spec_lo", F(150.0)), ("spec_hi", F(10000.0)),
+            ("spec_stmode", E("M/S")), ("spec_bal", F(-40.0)),
+        ],
+    },
+    FactoryPreset {
+        folder: "Spectral",
+        name: "Sidechain Kick and Bass",
+        description: "Fast low-end spectral ducking triggered by the kick side chain",
+        values: &[
+            ("spec_on", B(true)), ("spec_mode", E("Zero Latency")), ("spec_src", E("Side Chain")),
+            ("spec_depth", F(65.0)), ("spec_sharp", F(20.0)),
+            ("spec_lo", F(20.0)), ("spec_hi", F(250.0)),
+            ("spec_att", F(2.0)), ("spec_rel", F(90.0)),
+        ],
+    },
+    FactoryPreset {
+        folder: "Spectral",
+        name: "Linear Phase Spectral Carve",
+        description: "Phase-coherent surgical carving from the side chain",
+        values: &[
+            ("spec_on", B(true)), ("spec_mode", E("Linear Phase")), ("spec_src", E("Side Chain")),
+            ("spec_depth", F(50.0)), ("spec_sharp", F(70.0)),
+            ("spec_lo", F(100.0)), ("spec_hi", F(14000.0)),
+        ],
+    },
+    FactoryPreset {
+        folder: "Spectral",
+        name: "Harshness Tamer (Internal)",
+        description: "Self-suppresses sharp upper-mid resonances without an external side chain",
+        values: &[
+            ("spec_on", B(true)), ("spec_mode", E("Zero Latency")), ("spec_src", E("Internal")),
+            ("spec_depth", F(40.0)), ("spec_sharp", F(80.0)),
+            ("spec_lo", F(1500.0)), ("spec_hi", F(12000.0)),
         ],
     },
 ];

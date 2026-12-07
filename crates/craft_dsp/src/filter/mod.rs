@@ -15,4 +15,4 @@ pub mod zpk;
 pub use biquad::{Biquad, BiquadState, Sos, MAX_SECTIONS};
 pub use crossover::ThreeBandSplit;
 pub use design::{design_band, BandDesign, Shape};
-pub use svf::{Svf, SvfOut};
+pub use svf::{Svf, SvfBell, SvfOut};
