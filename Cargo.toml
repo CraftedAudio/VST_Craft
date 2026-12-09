@@ -57,10 +57,12 @@ audiocrew_dsp = { path = "suites/audiocrew/crates/audiocrew_dsp" }
 # Fixes a Windows timer leak that froze host UIs after a few minutes. See vendor/baseview/PATCHED.md.
 # nice-plug-egui: windows can reopen at their opening size. See vendor/nice-plug-egui/PATCHED.md.
 # egui-baseview: files dropped from the system reach egui. See vendor/egui-baseview/PATCHED.md.
+# nice-plug: aux bus bounds, null channel pointer safety, and CLAP wrapper hardening. See vendor/nice-plug/PATCHED.md.
 [patch.crates-io]
 baseview = { path = "vendor/baseview" }
 nice-plug-egui = { path = "vendor/nice-plug-egui" }
 egui-baseview = { path = "vendor/egui-baseview" }
+nice-plug = { path = "vendor/nice-plug" }
 
 [profile.release]
 lto = "thin"
