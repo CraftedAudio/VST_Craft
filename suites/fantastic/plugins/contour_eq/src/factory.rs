@@ -565,6 +565,10 @@ pub static FACTORY: &[FactoryPreset] = &[
             ("spec_depth", F(45.0)), ("spec_sharp", F(30.0)),
             ("spec_lo", F(150.0)), ("spec_hi", F(10000.0)),
             ("spec_stmode", E("M/S")), ("spec_bal", F(-40.0)),
+            ("spec_used_1", B(true)), ("spec_freq_1", F(2500.0)), ("spec_gain_1", F(4.0)),
+            ("spec_q_1", F(0.8)), ("spec_place_1", E("Mid")),
+            ("spec_used_2", B(true)), ("spec_shape_2", E("Low Shelf")),
+            ("spec_freq_2", F(120.0)), ("spec_gain_2", F(-4.0)),
         ],
     },
     FactoryPreset {
@@ -596,6 +600,8 @@ pub static FACTORY: &[FactoryPreset] = &[
             ("spec_on", B(true)), ("spec_mode", E("Zero Latency")), ("spec_src", E("Internal")),
             ("spec_depth", F(40.0)), ("spec_sharp", F(80.0)),
             ("spec_lo", F(1500.0)), ("spec_hi", F(12000.0)),
+            ("spec_used_1", B(true)), ("spec_freq_1", F(3800.0)), ("spec_gain_1", F(4.5)),
+            ("spec_q_1", F(1.0)),
         ],
     },
 ];

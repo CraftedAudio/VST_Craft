@@ -268,6 +268,137 @@ pub enum SpectralStereo {
     LeftRight,
 }
 
+#[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WeightPlacement {
+    #[id = "stereo"]
+    Stereo,
+    #[id = "left"]
+    Left,
+    #[id = "right"]
+    Right,
+    #[id = "mid"]
+    Mid,
+    #[id = "side"]
+    Side,
+}
+
+impl WeightPlacement {
+    pub const ALL: [WeightPlacement; 5] = [
+        WeightPlacement::Stereo,
+        WeightPlacement::Left,
+        WeightPlacement::Right,
+        WeightPlacement::Mid,
+        WeightPlacement::Side,
+    ];
+
+    pub fn name(self) -> &'static str {
+        Self::variants()[self.to_index()]
+    }
+
+    pub fn is_mid_side(self) -> bool {
+        matches!(self, WeightPlacement::Mid | WeightPlacement::Side)
+    }
+
+    pub fn from_placement(p: Placement) -> Self {
+        match p {
+            Placement::Left => WeightPlacement::Left,
+            Placement::Right => WeightPlacement::Right,
+            Placement::Mid => WeightPlacement::Mid,
+            Placement::Side => WeightPlacement::Side,
+            Placement::Stereo | Placement::MsBlend => WeightPlacement::Stereo,
+        }
+    }
+}
+
+/// Shared frequency parameter builder used by both Main EQ and Spectral Weighting EQ bands.
+pub fn freq_param() -> FloatParam {
+    FloatParam::new(
+        "Frequency",
+        1000.0,
+        FloatRange::Skewed {
+            min: MIN_FREQ,
+            max: MAX_FREQ,
+            factor: FloatRange::skew_factor(-2.0),
+        },
+    )
+    .with_smoother(SmoothingStyle::Logarithmic(30.0))
+    .with_value_to_string(Arc::new(|v| units::format_freq(v as f64)))
+    .with_string_to_value(Arc::new(|s| units::parse_freq(s).map(|v| v as f32)))
+}
+
+/// Shared gain parameter builder used by both Main EQ and Spectral Weighting EQ bands.
+pub fn gain_param() -> FloatParam {
+    FloatParam::new(
+        "Gain",
+        0.0,
+        FloatRange::Linear {
+            min: -MAX_GAIN,
+            max: MAX_GAIN,
+        },
+    )
+    .with_smoother(SmoothingStyle::Linear(30.0))
+    .with_value_to_string(Arc::new(|v| format!("{v:+.2} dB")))
+    .with_string_to_value(Arc::new(|s| units::parse_db(s).map(|v| v as f32)))
+}
+
+/// Shared Q parameter builder used by both Main EQ and Spectral Weighting EQ bands.
+pub fn q_param() -> FloatParam {
+    FloatParam::new(
+        "Q",
+        1.0,
+        FloatRange::Skewed {
+            min: 0.025,
+            max: 40.0,
+            factor: FloatRange::skew_factor(-2.2),
+        },
+    )
+    .with_smoother(SmoothingStyle::Logarithmic(30.0))
+    .with_value_to_string(Arc::new(|v| format!("{v:.3}")))
+    .with_string_to_value(Arc::new(|s| s.trim().parse().ok()))
+}
+
+/// One band of the 24-band Spectral detector weighting EQ.
+#[derive(Params)]
+pub struct SpectralBandParams {
+    #[id = "used"]
+    pub used: BoolParam,
+    #[id = "enabled"]
+    pub enabled: BoolParam,
+    #[id = "shape"]
+    pub shape: EnumParam<ShapeParam>,
+    #[id = "slope"]
+    pub slope: EnumParam<SlopeParam>,
+    #[id = "freq"]
+    pub freq: FloatParam,
+    #[id = "gain"]
+    pub gain: FloatParam,
+    #[id = "q"]
+    pub q: FloatParam,
+    #[id = "place"]
+    pub placement: EnumParam<WeightPlacement>,
+}
+
+impl Default for SpectralBandParams {
+    fn default() -> Self {
+        Self {
+            used: BoolParam::new("Used", false),
+            enabled: BoolParam::new("Enabled", true),
+            shape: EnumParam::new("Shape", ShapeParam::Bell),
+            slope: EnumParam::new("Slope", SlopeParam::S12),
+            freq: freq_param(),
+            gain: gain_param(),
+            q: q_param(),
+            placement: EnumParam::new("Stereo Placement", WeightPlacement::Stereo),
+        }
+    }
+}
+
+impl SpectralBandParams {
+    pub fn shape(&self) -> Shape {
+        self.shape.value().shape()
+    }
+}
+
 #[derive(Params)]
 pub struct SpectralParams {
     #[id = "on"]
@@ -302,6 +433,10 @@ pub struct SpectralParams {
     pub delta: BoolParam,
     #[id = "listen"]
     pub listen: BoolParam,
+    #[id = "eq_on"]
+    pub weight_eq_enabled: BoolParam,
+    #[nested(array, group = "Spectral Band")]
+    pub bands: Box<[SpectralBandParams; NUM_BANDS]>,
 }
 
 impl Default for SpectralParams {
@@ -397,7 +532,18 @@ impl Default for SpectralParams {
                 .with_value_to_string(formatters::v2s_f32_rounded(0)),
             delta: BoolParam::new("Spectral Delta", false),
             listen: BoolParam::new("Spectral Listen", false),
+            weight_eq_enabled: BoolParam::new("Spectral Weight EQ", true),
+            bands: boxed_bands(),
         }
+    }
+}
+
+/// Builds a large band array directly on the heap (hosts may construct plugins on small stacks).
+fn boxed_bands<T: Default, const N: usize>() -> Box<[T; N]> {
+    let v: Vec<T> = (0..N).map(|_| T::default()).collect();
+    match v.into_boxed_slice().try_into() {
+        Ok(b) => b,
+        Err(_) => unreachable!("length is N"),
     }
 }
 
@@ -516,41 +662,9 @@ impl Default for BandParams {
             enabled: BoolParam::new("Enabled", true),
             shape: EnumParam::new("Shape", ShapeParam::Bell),
             slope: EnumParam::new("Slope", SlopeParam::S12),
-            freq: FloatParam::new(
-                "Frequency",
-                1000.0,
-                FloatRange::Skewed {
-                    min: MIN_FREQ,
-                    max: MAX_FREQ,
-                    factor: FloatRange::skew_factor(-2.0),
-                },
-            )
-            .with_smoother(SmoothingStyle::Logarithmic(30.0))
-            .with_value_to_string(Arc::new(|v| units::format_freq(v as f64)))
-            .with_string_to_value(Arc::new(|s| units::parse_freq(s).map(|v| v as f32))),
-            gain: FloatParam::new(
-                "Gain",
-                0.0,
-                FloatRange::Linear {
-                    min: -MAX_GAIN,
-                    max: MAX_GAIN,
-                },
-            )
-            .with_smoother(SmoothingStyle::Linear(30.0))
-            .with_value_to_string(Arc::new(|v| format!("{v:+.2} dB")))
-            .with_string_to_value(Arc::new(|s| units::parse_db(s).map(|v| v as f32))),
-            q: FloatParam::new(
-                "Q",
-                1.0,
-                FloatRange::Skewed {
-                    min: 0.025,
-                    max: 40.0,
-                    factor: FloatRange::skew_factor(-2.2),
-                },
-            )
-            .with_smoother(SmoothingStyle::Logarithmic(30.0))
-            .with_value_to_string(Arc::new(|v| format!("{v:.3}")))
-            .with_string_to_value(Arc::new(|s| s.trim().parse().ok())),
+            freq: freq_param(),
+            gain: gain_param(),
+            q: q_param(),
             placement: EnumParam::new("Stereo Placement", Placement::Stereo),
             gain_q: BoolParam::new("Gain-Q Interaction", false),
 
@@ -700,7 +814,7 @@ pub fn effective_q(q: f64, gain_db: f64, shape: Shape, gain_q: bool) -> f64 {
 #[derive(Params)]
 pub struct EqParams {
     #[nested(array, group = "Band")]
-    pub bands: [BandParams; NUM_BANDS],
+    pub bands: Box<[BandParams; NUM_BANDS]>,
 
     #[id = "out_gain"]
     pub output_gain: FloatParam,
@@ -736,7 +850,7 @@ impl Default for EqParams {
     fn default() -> Self {
         Self {
             window: Default::default(),
-            bands: Default::default(),
+            bands: boxed_bands(),
             output_gain: FloatParam::new(
                 "Output Gain",
                 0.0,

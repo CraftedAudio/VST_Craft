@@ -1,6 +1,6 @@
 //! Floating Spectral ducking / carving panel anchored above the bottom bar.
 
-use super::UiState;
+use super::{bands, EditLayer, UiState};
 use crate::params::{EqParams, SpectralMode, SpectralOrder, SpectralSource};
 use crate::shared::Shared;
 use craft_gui::theme::{self, with_alpha};
@@ -19,16 +19,20 @@ pub fn show(
     shared: &Shared,
     st: &mut UiState,
     anchor: Rect,
+    keep_open_rects: &[Rect],
 ) {
+    const PANEL_WIDTH: f32 = 516.0;
     let sp = &params.spectral;
     let enabled = sp.enabled.value();
     let stereo = shared.is_stereo();
     let peak_gr = shared.spectral_peak_gr_db.load(Ordering::Relaxed);
+    let popup_was_open = egui::Popup::is_any_open(ui.ctx());
 
     let area = egui::Area::new(egui::Id::unique("spectral_popup"))
         .pivot(Align2::LEFT_BOTTOM)
         .fixed_pos(pos2(anchor.left(), anchor.top() - 6.0))
-        .order(egui::Order::Foreground)
+        .constrain(true)
+        .order(egui::Order::Middle)
         .show(ui.ctx(), |ui| {
             egui::Frame::new()
                 .fill(with_alpha(theme::PANEL, 0.97))
@@ -36,7 +40,9 @@ pub fn show(
                 .corner_radius(CornerRadius::same(8))
                 .inner_margin(egui::Margin::same(10))
                 .show(ui, |ui| {
-                    // Header row: On/Off, Title, GR readout, Delta, Close
+                    ui.set_width(PANEL_WIDTH);
+
+                    // Header row: On/Off, Title, GR readout, Listen, Delta, Close
                     ui.horizontal(|ui| {
                         let on_label = if enabled { "ON" } else { "OFF" };
                         param_toggle(ui, setter, &sp.enabled, on_label, SPECTRAL_COLOR)
@@ -79,11 +85,11 @@ pub fn show(
 
                     ui.separator();
 
-                    // Routing row: Mode, Source, Order
+                    // Routing row: Mode, Source, Order (flush right)
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("Mode").size(11.0).color(theme::TEXT_DIM));
                         enum_combo(ui, "spec_mode", setter, &sp.mode, 108.0);
-                        ui.add_space(6.0);
+                        ui.add_space(12.0);
 
                         ui.label(RichText::new("Source").size(11.0).color(theme::TEXT_DIM));
                         let src = sp.source.value();
@@ -110,21 +116,22 @@ pub fn show(
                             set_param(setter, &sp.source, SpectralSource::Internal);
                         }
 
-                        ui.add_space(6.0);
-                        ui.label(RichText::new("Order").size(11.0).color(theme::TEXT_DIM));
-                        let ord = sp.order.value();
-                        if toggle_button(ui, ord == SpectralOrder::PreEq, "Pre-EQ", theme::ACTIVE)
-                            .on_hover_text("Run Spectral carving before the 24 EQ bands")
-                            .clicked()
-                        {
-                            set_param(setter, &sp.order, SpectralOrder::PreEq);
-                        }
-                        if toggle_button(ui, ord == SpectralOrder::PostEq, "Post-EQ", theme::ACTIVE)
-                            .on_hover_text("Run Spectral carving after the 24 EQ bands")
-                            .clicked()
-                        {
-                            set_param(setter, &sp.order, SpectralOrder::PostEq);
-                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let ord = sp.order.value();
+                            if toggle_button(ui, ord == SpectralOrder::PostEq, "Post-EQ", theme::ACTIVE)
+                                .on_hover_text("Run Spectral carving after the 24 EQ bands")
+                                .clicked()
+                            {
+                                set_param(setter, &sp.order, SpectralOrder::PostEq);
+                            }
+                            if toggle_button(ui, ord == SpectralOrder::PreEq, "Pre-EQ", theme::ACTIVE)
+                                .on_hover_text("Run Spectral carving before the 24 EQ bands")
+                                .clicked()
+                            {
+                                set_param(setter, &sp.order, SpectralOrder::PreEq);
+                            }
+                            ui.label(RichText::new("Order").size(11.0).color(theme::TEXT_DIM));
+                        });
                     });
 
                     if enabled
@@ -148,9 +155,9 @@ pub fn show(
 
                     ui.add_space(4.0);
 
-                    // Main DSP knobs
-                    ui.horizontal(|ui| {
-                        valued(ui, &sp.depth, |ui| {
+                    // Main DSP knobs evenly spaced across PANEL_WIDTH
+                    ui.columns(5, |cols| {
+                        valued(&mut cols[0], &sp.depth, |ui| {
                             ui.add(
                                 Knob::new(&sp.depth, setter, "DEPTH")
                                     .color(SPECTRAL_COLOR)
@@ -158,7 +165,7 @@ pub fn show(
                             )
                             .on_hover_text("Overall carving depth (0 % is flat)");
                         });
-                        valued(ui, &sp.sharpness, |ui| {
+                        valued(&mut cols[1], &sp.sharpness, |ui| {
                             ui.add(
                                 Knob::new(&sp.sharpness, setter, "SHARP")
                                     .color(SPECTRAL_COLOR)
@@ -166,7 +173,7 @@ pub fn show(
                             )
                             .on_hover_text("0 % = broad tonal carving; 100 % = surgical peak & harmonic ducking");
                         });
-                        valued(ui, &sp.threshold, |ui| {
+                        valued(&mut cols[2], &sp.threshold, |ui| {
                             ui.add(
                                 Knob::new(&sp.threshold, setter, "THRESH")
                                     .color(SPECTRAL_COLOR)
@@ -174,7 +181,7 @@ pub fn show(
                             )
                             .on_hover_text("Level above which the detector starts carving");
                         });
-                        valued(ui, &sp.attack, |ui| {
+                        valued(&mut cols[3], &sp.attack, |ui| {
                             ui.add(
                                 Knob::new(&sp.attack, setter, "ATTACK")
                                     .color(SPECTRAL_COLOR)
@@ -182,7 +189,7 @@ pub fn show(
                             )
                             .on_hover_text("How fast carving responds to peaks");
                         });
-                        valued(ui, &sp.release, |ui| {
+                        valued(&mut cols[4], &sp.release, |ui| {
                             ui.add(
                                 Knob::new(&sp.release, setter, "RELEASE")
                                     .color(SPECTRAL_COLOR)
@@ -194,61 +201,157 @@ pub fn show(
 
                     ui.separator();
 
-                    // Range & Stereo controls
+                    // Weighting EQ row: enable & edit layer left; copy & clear flush right
                     ui.horizontal(|ui| {
-                        valued(ui, &sp.low_cut, |ui| {
-                            ui.add(
-                                Knob::new(&sp.low_cut, setter, "LOW CUT")
-                                    .color(theme::ACTIVE)
-                                    .diameter(38.0),
-                            )
-                            .on_hover_text("Ignore frequencies below this cutoff");
-                        });
-                        valued(ui, &sp.high_cut, |ui| {
-                            ui.add(
-                                Knob::new(&sp.high_cut, setter, "HIGH CUT")
-                                    .color(theme::ACTIVE)
-                                    .diameter(38.0),
-                            )
-                            .on_hover_text("Ignore frequencies above this cutoff");
-                        });
-
-                        if stereo {
-                            ui.separator();
-                            ui.vertical(|ui| {
-                                ui.horizontal(|ui| {
-                                    ui.label(RichText::new("Stereo").size(11.0).color(theme::TEXT_DIM));
-                                    enum_combo(ui, "spec_stmode", setter, &sp.stereo_mode, 64.0);
-                                });
-                                ui.horizontal(|ui| {
-                                    ui.label(RichText::new("Bal").size(11.0).color(theme::TEXT_DIM));
-                                    param_slider(ui, setter, &sp.balance, 110.0, SPECTRAL_COLOR)
-                                        .on_hover_text("Mid vs Side (or Left vs Right) carving balance");
-                                });
-                                ui.horizontal(|ui| {
-                                    ui.label(RichText::new("Link").size(11.0).color(theme::TEXT_DIM));
-                                    param_slider(ui, setter, &sp.stereo_link, 110.0, theme::ACTIVE)
-                                        .on_hover_text("Detector link between channels (100 % = linked)");
-                                });
-                            });
+                        param_toggle(ui, setter, &sp.weight_eq_enabled, "Weight EQ", SPECTRAL_COLOR)
+                            .on_hover_text("Enable or bypass the 24-band Spectral detector weighting curve");
+                        let editing_weight = st.edit_layer == EditLayer::Spectral;
+                        if toggle_button(
+                            ui,
+                            editing_weight,
+                            if editing_weight { "Editing Weight EQ" } else { "Edit Curve" },
+                            SPECTRAL_COLOR,
+                        )
+                        .on_hover_text("Switch the EQ display to edit the 24-band Spectral Weighting EQ")
+                        .clicked()
+                        {
+                            st.edit_layer = if editing_weight {
+                                EditLayer::Main
+                            } else {
+                                EditLayer::Spectral
+                            };
+                            st.label = None;
                         }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui
+                                .button("Clear")
+                                .on_hover_text("Remove all Spectral Weighting EQ bands")
+                                .clicked()
+                            {
+                                bands::clear_all_in(setter, &params.spectral.bands);
+                                st.weight.deselect_all();
+                            }
+                            if ui
+                                .button("Copy Main")
+                                .on_hover_text("Copy Main EQ bands into Spectral Weighting EQ")
+                                .clicked()
+                            {
+                                bands::copy_main_to_weight(setter, params);
+                            }
+                        });
                     });
+
+                    ui.separator();
+
+                    // Range & Stereo controls
+                    if stereo {
+                        const RANGE_GROUP_W: f32 = 148.0;
+                        const RANGE_GROUP_H: f32 = 82.0;
+                        const LABEL_COL_W: f32 = 46.0;
+                        ui.horizontal(|ui| {
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(RANGE_GROUP_W, RANGE_GROUP_H),
+                                egui::Layout::top_down(egui::Align::Center),
+                                |ui| {
+                                    ui.columns(2, |cols| {
+                                        valued(&mut cols[0], &sp.low_cut, |ui| {
+                                            ui.add(
+                                                Knob::new(&sp.low_cut, setter, "LOW CUT")
+                                                    .color(theme::ACTIVE)
+                                                    .diameter(38.0),
+                                            )
+                                            .on_hover_text("Ignore frequencies below this cutoff");
+                                        });
+                                        valued(&mut cols[1], &sp.high_cut, |ui| {
+                                            ui.add(
+                                                Knob::new(&sp.high_cut, setter, "HIGH CUT")
+                                                    .color(theme::ACTIVE)
+                                                    .diameter(38.0),
+                                            )
+                                            .on_hover_text("Ignore frequencies above this cutoff");
+                                        });
+                                    });
+                                },
+                            );
+
+                            ui.separator();
+                            ui.add_space(4.0);
+
+                            let right_w = ui.available_width();
+                            let slider_w = (right_w - LABEL_COL_W - 8.0).max(120.0);
+                            ui.vertical(|ui| {
+                                ui.add_space(6.0);
+                                egui::Grid::new("spectral_stereo_grid")
+                                    .num_columns(2)
+                                    .min_col_width(LABEL_COL_W)
+                                    .spacing([8.0, 6.0])
+                                    .show(ui, |ui| {
+                                        ui.label(RichText::new("Stereo").size(11.0).color(theme::TEXT_DIM));
+                                        enum_combo(ui, "spec_stmode", setter, &sp.stereo_mode, 96.0);
+                                        ui.end_row();
+
+                                        ui.label(RichText::new("Bal").size(11.0).color(theme::TEXT_DIM));
+                                        param_slider(ui, setter, &sp.balance, slider_w, SPECTRAL_COLOR)
+                                            .on_hover_text("Mid vs Side (or Left vs Right) carving balance");
+                                        ui.end_row();
+
+                                        ui.label(RichText::new("Link").size(11.0).color(theme::TEXT_DIM));
+                                        param_slider(ui, setter, &sp.stereo_link, slider_w, theme::ACTIVE)
+                                            .on_hover_text("Detector link between channels (100 % = linked)");
+                                        ui.end_row();
+                                    });
+                            });
+                        });
+                    } else {
+                        ui.columns(2, |cols| {
+                            valued(&mut cols[0], &sp.low_cut, |ui| {
+                                ui.add(
+                                    Knob::new(&sp.low_cut, setter, "LOW CUT")
+                                        .color(theme::ACTIVE)
+                                        .diameter(38.0),
+                                )
+                                .on_hover_text("Ignore frequencies below this cutoff");
+                            });
+                            valued(&mut cols[1], &sp.high_cut, |ui| {
+                                ui.add(
+                                    Knob::new(&sp.high_cut, setter, "HIGH CUT")
+                                        .color(theme::ACTIVE)
+                                        .diameter(38.0),
+                                )
+                                .on_hover_text("Ignore frequencies above this cutoff");
+                            });
+                        });
+                    }
                 });
         });
 
-    st.overlays.push(area.response.rect);
+    let rect = area.response.rect;
+    st.overlays.push(rect);
+
+    let popup_is_open = egui::Popup::is_any_open(ui.ctx());
+    let clicked_outside = !popup_was_open
+        && !popup_is_open
+        && ui.input(|i| i.pointer.any_pressed())
+        && ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| {
+            let over_foreground = ui
+                .ctx()
+                .layer_id_at(p)
+                .is_some_and(|l| l.order == egui::Order::Foreground);
+            !rect.contains(p)
+                && !over_foreground
+                && !keep_open_rects.iter().any(|r| r.contains(p))
+        });
+    if clicked_outside {
+        st.show_spectral = false;
+    }
 }
 
 /// A knob with its value written underneath, so the panel reads at a glance (the knob itself
 /// shows its label, and the value only while hovered).
 fn valued(ui: &mut Ui, param: &FloatParam, knob: impl FnOnce(&mut Ui)) {
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 0.0;
+    ui.vertical_centered(|ui| {
+        ui.spacing_mut().item_spacing.y = 1.0;
         knob(ui);
-        let width = ui.min_rect().width();
-        ui.add_sized(
-            [width, 12.0],
-            egui::Label::new(RichText::new(param.to_string()).size(10.0).color(theme::TEXT)),
-        );
+        ui.label(RichText::new(param.to_string()).size(10.0).color(theme::TEXT));
     });
 }

@@ -3,7 +3,7 @@
 use craft_gui::history::History;
 use craft_gui::presets::{PresetBrowser, PresetResponse};
 use super::spectral_panel;
-use super::UiState;
+use super::{EditLayer, UiState};
 use crate::params::{EqParams, SpectralMode};
 use crate::shared::Shared;
 use craft_gui::theme::{self, with_alpha};
@@ -132,8 +132,27 @@ pub fn bottom_bar(
     if spectral_btn.clicked() {
         st.show_spectral = !st.show_spectral;
     }
-    if st.show_spectral {
-        spectral_panel::show(ui, setter, params, shared, st, spectral_btn.rect);
+
+    let editing_weight = st.edit_layer == EditLayer::Spectral;
+    let weight_active_count = params
+        .spectral
+        .bands
+        .iter()
+        .filter(|b| b.used.value())
+        .count();
+    if editing_weight || weight_active_count > 0 || st.show_spectral {
+        let lbl = if editing_weight { "Done Weight" } else { "Weight EQ" };
+        if toggle_button(ui, editing_weight, lbl, spectral_panel::SPECTRAL_COLOR)
+            .on_hover_text("Switch the display between Main EQ and 24-band Spectral Weighting EQ")
+            .clicked()
+        {
+            st.edit_layer = if editing_weight {
+                EditLayer::Main
+            } else {
+                EditLayer::Spectral
+            };
+            st.label = None;
+        }
     }
 
     ui.add_space(8.0);
@@ -144,15 +163,25 @@ pub fn bottom_bar(
             shared.spectral_latency.load(Ordering::Relaxed)
         ),
     };
-    if ui
+    let mode_label = ui
         .add(
             egui::Label::new(egui::RichText::new(mode_text).size(12.0).color(theme::TEXT_DIM))
                 .sense(egui::Sense::click()),
         )
-        .on_hover_text("Spectral processing latency mode (click to configure)")
-        .clicked()
-    {
+        .on_hover_text("Spectral processing latency mode (click to configure)");
+    if mode_label.clicked() {
         st.show_spectral = !st.show_spectral;
+    }
+    if st.show_spectral {
+        spectral_panel::show(
+            ui,
+            setter,
+            params,
+            shared,
+            st,
+            spectral_btn.rect,
+            &[spectral_btn.rect, mode_label.rect],
+        );
     }
     ui.add_space(8.0);
 
@@ -195,7 +224,7 @@ fn analyzer_popup(ui: &mut Ui, params: &EqParams, st: &mut UiState, anchor: Rect
     let area = egui::Area::new(egui::Id::unique("analyzer_popup"))
         .pivot(Align2::LEFT_BOTTOM)
         .fixed_pos(pos2(anchor.left(), anchor.top() - 6.0))
-        .order(egui::Order::Foreground)
+        .order(egui::Order::Middle)
         .show(ui.ctx(), |ui| {
             popup_frame().show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -271,7 +300,7 @@ fn output_popup(
     let area = egui::Area::new(egui::Id::unique("output_popup"))
         .pivot(Align2::RIGHT_BOTTOM)
         .fixed_pos(pos2(anchor.right(), anchor.top() - 6.0))
-        .order(egui::Order::Foreground)
+        .order(egui::Order::Middle)
         .show(ui.ctx(), |ui| {
             popup_frame().show(ui, |ui| {
                 ui.horizontal(|ui| {

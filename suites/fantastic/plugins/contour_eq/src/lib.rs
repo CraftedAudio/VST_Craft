@@ -20,7 +20,7 @@ use params::{
     AnalyzerSettings, EqParams, PanMode, SpectralOrder, SpectralSource, NUM_BANDS,
 };
 use shared::{spectrum_streams, Shared, SpectrumProducers};
-use spectral::{SpectralEngine, SpectralSettings, LP_LATENCY};
+use spectral::{SpectralEngine, SpectralSettings, WeightBandSpec, LP_LATENCY};
 use std::f64::consts::PI;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -36,7 +36,8 @@ pub struct ContourEq {
 
     sample_rate: f64,
     stereo: bool,
-    bands: [BandEngine; NUM_BANDS],
+    /// Heap allocated: hosts may construct plugins on threads with small stacks.
+    bands: Box<[BandEngine]>,
     character: CharacterStage,
 
     /// Copy of the unprocessed input, used for bypass, solo, detection and the analyzer.
@@ -46,7 +47,7 @@ pub struct ContourEq {
     dry_aligned: [Vec<f32>; 2],
     /// Scratch buffer holding the trigger signal for `spectral`.
     spec_trigger: [Vec<f32>; 2],
-    spectral: SpectralEngine,
+    spectral: Box<SpectralEngine>,
     reported_latency: u32,
 
     solo_sos: Sos,
@@ -85,13 +86,13 @@ impl Default for ContourEq {
             producers,
             sample_rate: 48_000.0,
             stereo: true,
-            bands: Default::default(),
+            bands: (0..NUM_BANDS).map(|_| BandEngine::default()).collect(),
             character: CharacterStage::default(),
             dry: [Vec::new(), Vec::new()],
             dry_delay: [DelayLine::new(LP_LATENCY), DelayLine::new(LP_LATENCY)],
             dry_aligned: [Vec::new(), Vec::new()],
             spec_trigger: [Vec::new(), Vec::new()],
-            spectral: SpectralEngine::default(),
+            spectral: Box::default(),
             reported_latency: 0,
             solo_sos: Sos::identity(),
             solo_states: [[BiquadState::default(); MAX_SECTIONS]; 2],
@@ -268,7 +269,7 @@ impl Plugin for ContourEq {
             .store(buffer_config.sample_rate, Ordering::Relaxed);
         self.shared.num_channels.store(channels, Ordering::Relaxed);
 
-        let max = buffer_config.max_buffer_size as usize;
+        let max = (buffer_config.max_buffer_size as usize).max(BLOCK);
         for d in &mut self.dry {
             d.resize(max, 0.0);
         }
@@ -318,7 +319,11 @@ impl Plugin for ContourEq {
         aux: &mut AuxiliaryBuffers,
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
-        let num_samples = buffer.samples();
+        let cap = self.dry[0].len();
+        if cap == 0 {
+            return ProcessStatus::Normal;
+        }
+        let num_samples = buffer.samples().min(cap);
         let channels = buffer.channels().min(2);
         if num_samples == 0 || channels == 0 {
             return ProcessStatus::Normal;
@@ -371,6 +376,28 @@ impl Plugin for ContourEq {
         let sp = &params.spectral;
         let spec_order = sp.order.value();
         let spec_source = sp.source.value();
+        let weight_eq_on = sp.weight_eq_enabled.value();
+        let mut weight_bands = [None; NUM_BANDS];
+        for (dst, b) in weight_bands.iter_mut().zip(&sp.bands) {
+            if !b.used.value() {
+                continue;
+            }
+            let freq = b.freq.smoothed.next_step(num_samples as u32) as f64;
+            let gain_db = b.gain.smoothed.next_step(num_samples as u32) as f64;
+            let q = b.q.smoothed.next_step(num_samples as u32) as f64;
+            if weight_eq_on && b.enabled.value() {
+                *dst = Some(WeightBandSpec {
+                    design: craft_dsp::filter::BandDesign {
+                        shape: b.shape(),
+                        freq,
+                        gain_db,
+                        q,
+                        slope_db: b.slope.value().db(),
+                    },
+                    placement: b.placement.value(),
+                });
+            }
+        }
         let spec_settings = SpectralSettings {
             enabled: sp.enabled.value(),
             mode: sp.mode.value(),
@@ -385,6 +412,7 @@ impl Plugin for ContourEq {
             balance: sp.balance.smoothed.next_step(num_samples as u32),
             stereo_link: sp.stereo_link.value(),
             delta: sp.delta.value(),
+            weight_bands,
         };
 
         // Pre-EQ spectral stage (when selected).
@@ -393,7 +421,11 @@ impl Plugin for ContourEq {
                 SpectralSource::SideChain => {
                     if let Some(sc) = sidechain {
                         self.spec_trigger[0][..num_samples].copy_from_slice(&sc[0][..num_samples]);
-                        let sc1 = if sc.len() > 1 { &sc[1][..num_samples] } else { &sc[0][..num_samples] };
+                        let sc1 = if sc.len() > 1 && sc[1].len() >= num_samples {
+                            &sc[1][..num_samples]
+                        } else {
+                            &sc[0][..num_samples]
+                        };
                         self.spec_trigger[1][..num_samples].copy_from_slice(sc1);
                     } else {
                         self.spec_trigger[0][..num_samples].fill(0.0);
@@ -549,7 +581,11 @@ impl Plugin for ContourEq {
                 SpectralSource::SideChain => {
                     if let Some(sc) = sidechain {
                         self.spec_trigger[0][..num_samples].copy_from_slice(&sc[0][..num_samples]);
-                        let sc1 = if sc.len() > 1 { &sc[1][..num_samples] } else { &sc[0][..num_samples] };
+                        let sc1 = if sc.len() > 1 && sc[1].len() >= num_samples {
+                            &sc[1][..num_samples]
+                        } else {
+                            &sc[0][..num_samples]
+                        };
                         self.spec_trigger[1][..num_samples].copy_from_slice(sc1);
                     } else {
                         self.spec_trigger[0][..num_samples].fill(0.0);
