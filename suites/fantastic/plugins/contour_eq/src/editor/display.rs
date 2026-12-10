@@ -390,6 +390,9 @@ pub fn show(
     st: &mut UiState,
 ) {
     let full = ui.max_rect();
+    if full.width() < 4.0 || full.height() < SCALE_HEIGHT + 4.0 {
+        return;
+    }
     let plot = Rect::from_min_max(full.min, pos2(full.max.x, full.max.y - SCALE_HEIGHT));
     let scale_rect = Rect::from_min_max(pos2(full.min.x, plot.max.y), full.max);
 
@@ -397,7 +400,7 @@ pub fn show(
     let analyzer = params.analyzer.read().map(|a| *a).unwrap_or_default();
     let sr = shared.sample_rate();
     let stereo = shared.is_stereo();
-    let coords = Coords {
+    let mut coords = Coords {
         rect: plot,
         fmin: st.fmin,
         fmax: st.fmax,
@@ -457,10 +460,14 @@ pub fn show(
             stereo,
             sketch_armed,
         );
-        handle_scale(st, &coords, &scale_response);
+        let scaled = handle_scale(st, &coords, &scale_response);
+        if scaled {
+            coords.fmin = st.fmin;
+            coords.fmax = st.fmax;
+        }
         cache.views = views;
         cache.weight_views = weight_views;
-        if mutated {
+        if mutated || scaled {
             cache.update_grid(&coords, params);
             build_views(params, shared, &coords, sr, stereo, st, &mut cache);
             build_weight_views(params, &coords, sr, stereo, st, &mut cache);
@@ -1295,7 +1302,9 @@ fn handle_input(
             ..
         })
     );
-    if response.drag_stopped() || (released && band_or_range_drag) {
+    if (response.drag_stopped() || (released && band_or_range_drag))
+        && !matches!(st.drag.as_ref().map(|d| &d.kind), Some(DragKind::Scale { .. }))
+    {
         if let Some(drag) = st.drag.take() {
             match drag.kind {
                 DragKind::Bands(layer) => {
@@ -1579,11 +1588,47 @@ fn wheel_band(
     }
 }
 
-fn handle_scale(st: &mut UiState, coords: &Coords, response: &Response) {
+/// Computes zoomed/panned `(fmin, fmax)` for a scale drag, working in `f64` with guaranteed `min <= max` bounds.
+fn scale_range(fmin: f64, fmax: f64, anchor: f64, d: egui::Vec2, width: f32) -> (f64, f64) {
+    let min_f = MIN_FREQ as f64;
+    let max_f = MAX_FREQ as f64;
+    let min_lo = min_f.log2();
+    let max_hi = max_f.log2();
+    let full_span = (max_hi - min_lo).max(1.0);
+
+    let fmin = fmin.clamp(min_f, max_f);
+    let fmax = fmax.clamp(fmin, max_f);
+    let base_span = (fmax / fmin).log2();
+    if !base_span.is_finite()
+        || base_span <= 0.0
+        || !anchor.is_finite()
+        || anchor <= 0.0
+        || !d.x.is_finite()
+        || !d.y.is_finite()
+    {
+        return (min_f, max_f);
+    }
+
+    // Vertical drag zooms around the anchor, horizontal drag pans.
+    let zoom = 2f64.powf((d.y as f64 / 80.0).clamp(-16.0, 16.0));
+    let span = (base_span * zoom).clamp(1.0_f64.min(full_span), full_span);
+    let anchor = anchor.clamp(fmin, fmax);
+    let t = (anchor / fmin).log2() / base_span;
+    let pan = -(d.x as f64) / (width as f64).max(1.0) * span;
+    let max_lo = (max_hi - span).max(min_lo);
+    let lo = (anchor.log2() - t * span + pan).clamp(min_lo, max_lo);
+    let hi = (lo + span).clamp(lo, max_hi);
+    let new_min = 2f64.powf(lo).clamp(min_f, max_f);
+    let new_max = 2f64.powf(hi).clamp(new_min, max_f);
+    (new_min, new_max)
+}
+
+fn handle_scale(st: &mut UiState, coords: &Coords, response: &Response) -> bool {
+    let mut changed = false;
     if response.double_clicked() {
         st.fmin = MIN_FREQ as f64;
         st.fmax = MAX_FREQ as f64;
-        return;
+        return true;
     }
     if response.drag_started() {
         if let Some(p) = response.interact_pointer_pos() {
@@ -1602,22 +1647,20 @@ fn handle_scale(st: &mut UiState, coords: &Coords, response: &Response) {
     }
     if let (Some(drag), Some(p)) = (st.drag.as_mut(), response.interact_pointer_pos()) {
         if let DragKind::Scale { fmin, fmax, anchor } = drag.kind {
-            let d = p - drag.origin;
-            // Vertical drag zooms around the anchor, horizontal drag pans
-            let zoom = 2f64.powf(d.y as f64 / 80.0);
-            let span = ((fmax / fmin).log2() * zoom).clamp(1.0, (MAX_FREQ / MIN_FREQ).log2() as f64);
-            let t = (anchor / fmin).log2() / (fmax / fmin).log2();
-            let pan = -(d.x as f64) / coords.rect.width() as f64 * span;
-            let mut lo = anchor.log2() - t * span + pan;
-            let max_lo = (MAX_FREQ as f64).log2() - span;
-            lo = lo.clamp((MIN_FREQ as f64).log2(), max_lo);
-            st.fmin = 2f64.powf(lo);
-            st.fmax = 2f64.powf(lo + span);
+            drag.current = p;
+            let (new_min, new_max) =
+                scale_range(fmin, fmax, anchor, p - drag.origin, coords.rect.width());
+            changed = (new_min - st.fmin).abs() > 1e-9 || (new_max - st.fmax).abs() > 1e-9;
+            st.fmin = new_min;
+            st.fmax = new_max;
         }
     }
-    if response.drag_stopped() {
+    if (response.drag_stopped() || response.ctx.input(|i| !i.pointer.primary_down()))
+        && matches!(st.drag.as_ref().map(|d| &d.kind), Some(DragKind::Scale { .. }))
+    {
         st.drag = None;
     }
+    changed
 }
 
 fn context_menu_common<B: BandSlot>(
@@ -2033,7 +2076,9 @@ fn draw_spectral_curve(
         let dragging_lo = matches!(st.drag, Some(Drag { kind: DragKind::SpectralRange { high: false }, .. }));
         let dragging_hi = matches!(st.drag, Some(Drag { kind: DragKind::SpectralRange { high: true }, .. }));
         let draw_handle = |freq: f32, tag: &str, active: bool| {
-            let x = c.x(freq as f64).clamp(c.rect.left() + 1.0, c.rect.right() - 1.0);
+            let x_min = (c.rect.left() + 1.0).min(c.rect.center().x);
+            let x_max = (c.rect.right() - 1.0).max(c.rect.center().x);
+            let x = c.x(freq as f64).clamp(x_min, x_max);
             let alpha = if active { 0.85 } else { 0.48 };
             let stroke = Stroke::new(if active { 1.6 } else { 1.0 }, with_alpha(SPECTRAL_COLOR, alpha));
             painter.extend(EShape::dashed_line(
@@ -2047,7 +2092,9 @@ fn draw_spectral_curve(
             } else {
                 tag.to_string()
             };
-            let pill_x = x.clamp(c.rect.left() + 18.0, c.rect.right() - 18.0);
+            let pill_min = (c.rect.left() + 18.0).min(c.rect.center().x);
+            let pill_max = (c.rect.right() - 18.0).max(c.rect.center().x);
+            let pill_x = x.clamp(pill_min, pill_max);
             let pill = Rect::from_center_size(pos2(pill_x, c.rect.top() + 10.0), vec2(if active { 64.0 } else { 24.0 }, 14.0));
             painter.rect_filled(pill, CornerRadius::same(3), with_alpha(theme::PANEL, 0.88));
             painter.rect_stroke(pill, CornerRadius::same(3), Stroke::new(1.0, with_alpha(SPECTRAL_COLOR, alpha)), StrokeKind::Inside);
@@ -2604,5 +2651,39 @@ fn show_value_entry(ui: &mut Ui, setter: &ParamSetter, params: &EqParams, st: &m
         && ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| !area.response.rect.contains(p));
     if close || clicked_outside {
         st.value_entry = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scale_range_never_panics_at_full_zoom_or_extremes() {
+        let min_f = MIN_FREQ as f64;
+        let max_f = MAX_FREQ as f64;
+        for anchor in [min_f, 25.7, 1000.0, max_f] {
+            for dy in [-800.0f32, -80.0, -1.0, 0.0, 1.0, 80.0, 800.0] {
+                for dx in [-1200.0f32, -10.0, 0.0, 10.0, 1200.0] {
+                    let (lo, hi) = scale_range(min_f, max_f, anchor, vec2(dx, dy), 950.0);
+                    assert!(lo.is_finite() && hi.is_finite());
+                    assert!(lo >= min_f - 1e-9 && hi <= max_f + 1e-9, "out of range: {lo}..{hi}");
+                    assert!(hi > lo, "invalid span: {lo}..{hi}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn scale_range_zooms_in_and_recovers_from_degenerate_inputs() {
+        let (lo, hi) = scale_range(10.0, 30_000.0, 1000.0, vec2(0.0, -160.0), 950.0);
+        assert!(lo > 10.0 && hi < 30_000.0 && lo < 1000.0 && hi > 1000.0);
+        // Dragging back out past max span clamps cleanly back to full range.
+        let (full_lo, full_hi) = scale_range(lo, hi, 1000.0, vec2(400.0, 1000.0), 950.0);
+        assert!((full_lo - 10.0).abs() < 1e-6 && (full_hi - 30_000.0).abs() < 1e-3);
+        // Zero width, NaN deltas, and zero span recover cleanly without panicking.
+        assert_eq!(scale_range(1000.0, 1000.0, 1000.0, vec2(f32::NAN, 0.0), 0.0), (10.0, 30_000.0));
+        let (w0_lo, w0_hi) = scale_range(10.0, 30_000.0, 25.7, vec2(5.0, 0.0), 0.0);
+        assert!(w0_hi > w0_lo);
     }
 }
