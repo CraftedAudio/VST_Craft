@@ -21,4 +21,9 @@ This is nice-plug 0.4.2 from crates.io with fixes for CLAP/VST3 auxiliary bus bo
 - Bounded `read_buffer.spare_capacity_mut()[..length as usize]` in `ext_state_load` and deferred `Task::StateChanged` via `schedule_gui_deferred()` / `request_callback()` so `ext_state::load` does not call `host_params->rescan()` re-entrantly.
 - Silenced release unused-variable warnings on `param_ptr` and `param_value` in `wrapper/state.rs`.
 
+## Shared background worker & Windows event loop class safety (`event_loop/background_thread.rs`, `event_loop/windows.rs`)
+
+- Kept `worker_thread` alive (`continue` instead of `return`) when an already-dropped plugin instance's `Weak<Executor>` fails to upgrade, and made `WorkerThread::drop` non-panicking if the channel closed.
+- Added an atomic sequence suffix to `WindowsEventLoop::new_and_spawn` window class names so simultaneous opens on the same `QueryPerformanceCounter` tick cannot collide on `RegisterClassExA`.
+
 Remove this directory and the `[patch.crates-io]` entry once a fixed nice-plug is released.

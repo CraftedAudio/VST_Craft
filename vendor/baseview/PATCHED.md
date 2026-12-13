@@ -70,4 +70,19 @@ held back until the character message; that key-down is what gets passed on (the
 loop makes the character from it again). Which keys are ignored is up to egui-baseview's key
 capture (see vendor/egui-baseview/PATCHED.md): only keys a plugin opts out of.
 
+## Win32 paint, focus, hook lock, WGL leak, and DPI/timer stability (Windows)
+
+- `src/platform/win/window.rs`, `WM_PAINT` and `BV_REQUEST_REDRAW`, plus `src/wrappers/win32/window/handle.rs`:
+  uses `BeginPaint`/`EndPaint` so the update region validates cleanly (preventing perpetual
+  `WM_PAINT` ↔ `BV_REQUEST_REDRAW` spinning on the host UI thread) and respects `wparam` delays > 16 ms.
+- `src/wrappers/win32/window/handle.rs`, `set_focus()`: clears `SetLastError(0)` before `SetFocus`.
+- `src/wrappers/win32/window.rs`, `with_dummy_window()`: destroys the temporary dummy `HWND` after
+  probing WGL extensions so repeated editor opens do not leak `HWND`/`HDC`/window-class atoms.
+- `src/platform/win/window.rs`, `WM_DPICHANGED` and `WM_GETMINMAXINFO`: replaced `.unwrap()` calls
+  inside `wnd_proc` with fallible handling so errors cannot abort the host process.
+- `src/platform/win/hook.rs`: drops the `HOOK_STATE` read lock before calling `wnd_proc::<BaseviewWindow>`
+  and avoids storing null hooks or panicking on lock poisoning.
+- `src/platform/win/window_state.rs`: checks `hwnd.is_window()` in `WindowSharedState::drop` before
+  calling `KillTimer` on already-destroyed windows.
+
 Remove this directory and the `[patch.crates-io]` entry once a fixed baseview is released.

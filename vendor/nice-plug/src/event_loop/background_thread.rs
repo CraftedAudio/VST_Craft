@@ -94,16 +94,13 @@ impl<T: Send + 'static, E: MainThreadExecutor<T> + 'static> WorkerThread<T, E> {
 
 impl<T, E> Drop for WorkerThread<T, E> {
     fn drop(&mut self) {
-        // The thread is shut down and joined when the handle is dropped
-        self.tasks_sender
-            .send(Message::Shutdown)
-            .expect("Failed while sending worker thread shutdown request");
-        self.join_handle
-            .take()
-            // Only possible if the WorkerThread got dropped twice, somehow?
-            .expect("Missing Worker thread JoinHandle")
-            .join()
-            .expect("Worker thread panicked");
+        // The thread is shut down and joined when the handle is dropped. If the worker already
+        // exited, avoid panicking inside Drop during host teardown.
+        if self.tasks_sender.send(Message::Shutdown).is_ok()
+            && let Some(handle) = self.join_handle.take()
+        {
+            let _ = handle.join();
+        }
     }
 }
 
@@ -148,11 +145,12 @@ where
             Ok(Message::Task((task, executor))) => match executor.upgrade() {
                 Some(e) => e.execute(task, true),
                 None => {
+                    // PATCHED: an already-dropped plugin instance's stale task must not kill the
+                    // shared process-wide worker thread used by other live instances.
                     nice_trace!(
-                        "Received a new task but the executor is no longer alive, shutting down \
-                         worker"
+                        "Received a new task but the executor is no longer alive, skipping task"
                     );
-                    return;
+                    continue;
                 }
             },
             Ok(Message::Shutdown) => return,

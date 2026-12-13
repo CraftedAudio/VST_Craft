@@ -54,7 +54,7 @@ impl Drop for KeyboardHookHandle {
 // some DAWs (particularly Ableton) intercept incoming keyboard messages,
 // but we're naughty so we intercept them right back
 pub(crate) fn init_keyboard_hook(hwnd: HWND) -> KeyboardHookHandle {
-    let state = &mut *HOOK_STATE.write().unwrap();
+    let state = &mut *HOOK_STATE.write().unwrap_or_else(|e| e.into_inner());
 
     // register hwnd to global window set
     state.open_windows.insert(HWNDWrapper(hwnd));
@@ -73,14 +73,14 @@ pub(crate) fn init_keyboard_hook(hwnd: HWND) -> KeyboardHookHandle {
             )
         };
 
-        state.hook = Some(new_hook);
+        state.hook = (!new_hook.is_null()).then_some(new_hook);
 
         KeyboardHookHandle(HWNDWrapper(hwnd))
     }
 }
 
 fn deinit_keyboard_hook(hwnd: HWNDWrapper) {
-    let state = &mut *HOOK_STATE.write().unwrap();
+    let state = &mut *HOOK_STATE.write().unwrap_or_else(|e| e.into_inner());
 
     state.open_windows.remove(&hwnd);
 
@@ -129,8 +129,14 @@ unsafe fn offer_message_to_baseview(msg: *mut MSG) -> bool {
         _ => return false,
     }
 
-    // check if this is one of our windows. if so, intercept it
-    if HOOK_STATE.read().unwrap().open_windows.contains(&HWNDWrapper(msg.hwnd)) {
+    // check if this is one of our windows. if so, drop the lock before calling wnd_proc
+    // so any nested open/close inside the handler cannot self-deadlock on HOOK_STATE.
+    let is_open = HOOK_STATE
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .open_windows
+        .contains(&HWNDWrapper(msg.hwnd));
+    if is_open {
         let _ = wnd_proc::<BaseviewWindow>(msg.hwnd, msg.message, msg.wParam, msg.lParam);
 
         return true;

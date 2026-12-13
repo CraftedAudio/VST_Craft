@@ -6,6 +6,7 @@ use std::ffi::{CString, c_void};
 use std::mem;
 use std::ptr;
 use std::sync::Weak;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::{self, ThreadId};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::{
@@ -74,10 +75,13 @@ where
         let (tasks_sender, tasks_receiver) = channel::bounded(super::TASK_QUEUE_CAPACITY);
 
         // Window classes need to have unique names or else multiple plugins loaded into the same
-        // process will end up calling the other plugin's callbacks
+        // process will end up calling the other plugin's callbacks. Include an atomic counter so
+        // concurrent opens on the same QPC tick never collide.
+        static NEXT_EVENT_LOOP_CLASS_ID: AtomicU64 = AtomicU64::new(1);
+        let id = NEXT_EVENT_LOOP_CLASS_ID.fetch_add(1, Ordering::Relaxed);
         let mut ticks = 0i64;
         assert!(unsafe { QueryPerformanceCounter(&mut ticks).is_ok() });
-        let class_name = CString::new(format!("nice-event-loop-{ticks}"))
+        let class_name = CString::new(format!("nice-event-loop-{ticks}-{id}"))
             .expect("Where did these null bytes come from?");
         let class_name_ptr = PCSTR(class_name.as_bytes_with_nul().as_ptr());
 

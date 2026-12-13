@@ -657,10 +657,12 @@ unsafe fn wnd_proc_inner(
                 );
             }
 
-            if let Some(rect) = window.get_update_rect() {
-                window_bv.notify_damage(DamageArea::Rect(rect.into()));
-                window_bv.handle_draw();
-                window.validate_rect(rect);
+            if let Some((ps, rect)) = window.begin_paint() {
+                if !rect.is_empty() {
+                    window_bv.notify_damage(DamageArea::Rect(rect.into()));
+                    window_bv.handle_draw();
+                }
+                window.end_paint(&ps);
             }
 
             Some(0)
@@ -823,14 +825,30 @@ unsafe fn wnd_proc_inner(
             };
             let dpi = Dpi(dpi);
 
-            let dpi_ctx = DpiAwarenessGuard::new(
+            let dpi_ctx = match DpiAwarenessGuard::new(
                 &window_state.user32,
                 window_state.shared.dpi_scaling_strategy.get(),
-            )
-            .unwrap();
-            let style = window.get_style().unwrap();
-            let suggested_rect =
-                dpi_ctx.nc_area_to_client_area(suggested_nc_rect, style, Some(dpi)).unwrap();
+            ) {
+                Ok(ctx) => ctx,
+                Err(e) => {
+                    warn!("WM_DPICHANGED DpiAwarenessGuard failed: {}", e);
+                    return None;
+                }
+            };
+            let style = match window.get_style() {
+                Ok(s) => s,
+                Err(e) => {
+                    warn!("WM_DPICHANGED get_style failed: {}", e);
+                    return None;
+                }
+            };
+            let suggested_rect = match dpi_ctx.nc_area_to_client_area(suggested_nc_rect, style, Some(dpi)) {
+                Ok(r) => r,
+                Err(e) => {
+                    warn!("WM_DPICHANGED nc_area_to_client_area failed: {}", e);
+                    return None;
+                }
+            };
 
             let new_size = suggested_rect.size();
 
@@ -892,32 +910,41 @@ unsafe fn wnd_proc_inner(
 
             let info = lparam as *mut MINMAXINFO;
 
-            let ctx = DpiAwarenessGuard::new(
+            let ctx = match DpiAwarenessGuard::new(
                 &window_state.user32,
                 window_state.shared.dpi_scaling_strategy.get(),
-            )
-            .unwrap();
-            let style = window.get_style().unwrap();
+            ) {
+                Ok(ctx) => ctx,
+                Err(e) => {
+                    warn!("WM_GETMINMAXINFO DpiAwarenessGuard failed: {}", e);
+                    return None;
+                }
+            };
+            let style = match window.get_style() {
+                Ok(s) => s,
+                Err(e) => {
+                    warn!("WM_GETMINMAXINFO get_style failed: {}", e);
+                    return None;
+                }
+            };
             let dpi = window_state.shared.current_dpi.get();
 
             if let Some(size) = sizing.min_size() {
                 let size = size.to_physical(window_state.shared.scale_factor());
-                let size = ctx
-                    .client_area_to_nc_area(size.into(), style, Some(dpi))
-                    .unwrap()
-                    .size()
-                    .cast();
+                let Ok(rect) = ctx.client_area_to_nc_area(size.into(), style, Some(dpi)) else {
+                    return None;
+                };
+                let size = rect.size().cast();
                 let pt = POINT { x: size.width, y: size.height };
                 (&raw mut (*info).ptMinTrackSize).write(pt);
             }
 
             if let Some(size) = sizing.max_size() {
                 let size = size.to_physical(window_state.shared.scale_factor());
-                let size = ctx
-                    .client_area_to_nc_area(size.into(), style, Some(dpi))
-                    .unwrap()
-                    .size()
-                    .cast();
+                let Ok(rect) = ctx.client_area_to_nc_area(size.into(), style, Some(dpi)) else {
+                    return None;
+                };
+                let size = rect.size().cast();
                 let pt = POINT { x: size.width, y: size.height };
                 (&raw mut (*info).ptMaxTrackSize).write(pt);
             }
@@ -932,7 +959,11 @@ unsafe fn wnd_proc_inner(
         }
 
         BV_REQUEST_REDRAW => {
-            window_state.request_redraw();
+            if wparam <= 16 {
+                window_state.request_redraw();
+            } else {
+                window_state.request_redraw_after(std::time::Duration::from_millis(wparam as u64));
+            }
             Some(0)
         }
 
