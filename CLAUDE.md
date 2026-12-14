@@ -112,7 +112,7 @@ app). `PrintWindow` renders at 100 %, not 125 %.
 
 Only when plugins change. Bump `[workspace.package] version` in `Cargo.toml`, commit, push,
 then run the **Release** workflow with the matching `vX.Y.Z`. It builds Windows + macOS
-(universal, ad-hoc signed) + guides and attaches per-suite zips and `manifest.json` to a draft
+(universal, ad-hoc signed) + Linux (x86_64) + guides and attaches per-suite zips and `manifest.json` to a draft
 release. `rust-toolchain.toml` pins Rust.
 
 ## Environment

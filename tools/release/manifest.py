@@ -5,7 +5,8 @@ release to show what's installed, what has an update and which suites are new.
 Run by the Release workflow after the suite zips are packed:
 
     python3 tools/release/manifest.py --version v0.2.0 --commit <sha> --repo CraftedAudio/VST_Craft \
-        --windows <sorted Windows bundles> --macos <sorted macOS bundles> --dist dist
+        --windows <sorted Windows bundles> --macos <sorted macOS bundles> \
+        --linux <sorted Linux bundles> --dist dist
 
 The bundle folders hold one folder per suite (its display name), sorted like a local build:
 <Suite>/<Series>/<Plugin>.vst3|.clap, plus <Suite>/User Guides/*.pdf. Suite IDs and
@@ -18,11 +19,11 @@ Format (schema 1):
   "suites": [{
     "id": "breakers", "name": "Breakers Audio", "description": "...",
     "plugins": [{"name": "V-Tape 37", "series": "Vintage Series",
-                 "formats": ["clap", "vst3"], "platforms": ["macos", "windows"]}],
+                 "formats": ["clap", "vst3"], "platforms": ["linux", "macos", "windows"]}],
     "guides": ["V-Tape 37 User Guide.pdf"],
     "downloads": {"windows": {"asset": "Breakers-Audio-Windows-v0.2.0.zip", "size": 123,
                               "sha256": "...", "url": "https://github.com/.../download/v0.2.0/..."},
-                  "macos": {...}}
+                  "macos": {...}, "linux": {...}}
   }]
 }
 Fields may be added in later schema-1 manifests; a change that breaks readers raises "schema".
@@ -37,7 +38,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PLATFORMS = {"windows": "Windows", "macos": "macOS"}
+PLATFORMS = {"windows": "Windows", "macos": "macOS", "linux": "Linux"}
 FORMATS = (".vst3", ".clap")
 
 
@@ -78,12 +79,13 @@ def main():
     ap.add_argument("--repo", required=True, help="owner/name on GitHub")
     ap.add_argument("--windows", type=Path, required=True)
     ap.add_argument("--macos", type=Path, required=True)
+    ap.add_argument("--linux", type=Path, required=True)
     ap.add_argument("--dist", type=Path, required=True, help="folder with the suite zips")
     ap.add_argument("--out", type=Path, help="default: <dist>/manifest.json")
     args = ap.parse_args()
 
     configs = suite_configs()
-    roots = {"windows": args.windows, "macos": args.macos}
+    roots = {"windows": args.windows, "macos": args.macos, "linux": args.linux}
     names = sorted({d.name for r in roots.values() for d in r.iterdir() if d.is_dir()})
     suites, problems = [], []
     for name in names:

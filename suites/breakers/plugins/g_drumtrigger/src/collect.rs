@@ -247,6 +247,15 @@ fn plan(req: &Request, root: &Path) -> Plan {
 }
 
 /// Whether `to` already holds `from` (an earlier collect).
+/// Copies `from` to `to` with the same modified date, so `same_file` knows it next time. Windows
+/// and macOS keep the date on copy; Linux gives the copy the current time.
+fn copy_keeping_date(from: &Path, to: &Path) -> std::io::Result<u64> {
+    let n = std::fs::copy(from, to)?;
+    let modified = std::fs::metadata(from)?.modified()?;
+    std::fs::File::options().write(true).open(to)?.set_modified(modified)?;
+    Ok(n)
+}
+
 fn same_file(from: &Path, to: &Path) -> bool {
     match (std::fs::metadata(from), std::fs::metadata(to)) {
         (Ok(a), Ok(b)) => a.len() == b.len() && a.modified().ok() == b.modified().ok(),
@@ -300,7 +309,7 @@ pub fn run(req: Request, progress: &Progress) -> Outcome {
                 if same_file(from, to) {
                     out.kept += 1;
                 } else {
-                    let r = to.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::copy(from, to));
+                    let r = to.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| copy_keeping_date(from, to));
                     match r {
                         Ok(n) => {
                             out.copied += 1;
