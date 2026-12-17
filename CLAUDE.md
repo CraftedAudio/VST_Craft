@@ -11,7 +11,7 @@ hold the details.
   (modulation), `craft_tune` (tuning, choir, doubler).
 - `suites/<suite>/`: `suite.toml` (name, kit, CLAP/VST3 prefixes, description),
   `crates/<suite>_kit` (+ `<suite>_dsp`), `template/`, `plugins/<crate>/`, `README.md`.
-- `vendor/`: patched baseview, egui-baseview and nice-plug-egui (see each `PATCHED.md`).
+- `vendor/`: patched baseview, egui-baseview, nice-plug and nice-plug-egui (see each `PATCHED.md`).
   Keep the `[patch.crates-io]` entries; re-apply the patches if those crates are upgraded.
 - `xtask/`: `cargo xtask suites`, `new <suite> "<Name>"`, `rename <crate> "<New Name>"`,
   `bundle-suite <suite|all> --release [--universal]`. Bundles land sorted in
