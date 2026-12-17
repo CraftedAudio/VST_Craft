@@ -86,7 +86,11 @@ pub fn apply_session(dst: &mut Channel, src: &Channel) {
 /// `path` relative to the folder `base` ("../Kits/snare"), with forward slashes; None on
 /// another drive.
 pub fn relative(path: &Path, base: &Path) -> Option<String> {
-    let norm = |c: Component| c.as_os_str().to_string_lossy().to_lowercase();
+    // Windows and macOS file names ignore case; Linux's don't
+    let norm = |c: Component| {
+        let s = c.as_os_str().to_string_lossy();
+        if cfg!(any(windows, target_os = "macos")) { s.to_lowercase() } else { s.into_owned() }
+    };
     let p: Vec<Component> = path.components().collect();
     let b: Vec<Component> = base.components().collect();
     // Same drive (or root) first
@@ -376,11 +380,22 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn relative_paths() {
         assert_eq!(relative(Path::new("D:/Proj/Song/Samples/Snare"), Path::new("D:/Proj/Song")).as_deref(), Some("Samples/Snare"));
         assert_eq!(relative(Path::new("D:/Kits/Snare"), Path::new("D:/Proj/Song")).as_deref(), Some("../../Kits/Snare"));
         assert_eq!(relative(Path::new("d:/kits/a.wav"), Path::new("D:/Kits")).as_deref(), Some("a.wav"));
         assert_eq!(relative(Path::new("E:/Kits/Snare"), Path::new("D:/Proj")), None);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn relative_paths_unix() {
+        assert_eq!(relative(Path::new("/proj/song/Samples/Snare"), Path::new("/proj/song")).as_deref(), Some("Samples/Snare"));
+        assert_eq!(relative(Path::new("/kits/Snare"), Path::new("/proj/song")).as_deref(), Some("../../kits/Snare"));
+        assert_eq!(relative(Path::new("song/a.wav"), Path::new("/proj")), None);
+        #[cfg(target_os = "linux")]
+        assert_eq!(relative(Path::new("/Kits/a.wav"), Path::new("/kits")).as_deref(), Some("../Kits/a.wav"));
     }
 
     #[test]

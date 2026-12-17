@@ -1,13 +1,15 @@
 # Release build, started by hand from the Actions tab (Release > Run workflow).
 #
-# Builds every plugin for Windows and macOS (universal: Intel + Apple Silicon) and the PDF user
-# guides, then packs one zip per suite and platform, sorted like a local build:
+# Builds every plugin for Windows, macOS (universal: Intel + Apple Silicon) and Linux (x86_64,
+# glibc 2.35+) and the PDF user guides, then packs one zip per suite and platform, sorted like a local build:
 #
 #   Breakers-Audio-Windows-v0.2.0.zip
 #     Breakers Audio/Vintage Series/V-Tape 37.vst3, V-Tape 37.clap, ...
 #     Breakers Audio/User Guides/V-Tape 37 User Guide.pdf, ...
 #   Breakers-Audio-macOS-v0.2.0.zip
 #     (the same, with the macOS bundles)
+#   Breakers-Audio-Linux-v0.2.0.zip
+#     (the same, with the Linux bundles)
 #
 # Also attached: manifest.json (tools/release/manifest.py), listing every suite with its plugins,
 # guides and per-platform download (size, SHA-256, URL), for an installer to read.
@@ -38,7 +40,7 @@ on:
         type: boolean
         default: true
       run_tests:
-        description: Run the unit tests first (Windows and macOS)
+        description: Run the unit tests first (Windows, macOS and Linux)
         type: boolean
         default: false
 
@@ -142,8 +144,36 @@ jobs:
           path: target/macos.tar
           if-no-files-found: error
 
+  linux:
+    needs: check
+    # The oldest supported Ubuntu image: the bundles need its glibc (2.35) or newer
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries (X11, OpenGL, ALSA, JACK)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libgl-dev libjack-dev libx11-xcb-dev \
+            libxcb1-dev libxcb-dri2-0-dev libxcb-icccm4-dev libxcursor-dev libxkbcommon-dev \
+            libxcb-shape0-dev libxcb-xfixes0-dev
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests
+        if: ${{ inputs.run_tests }}
+        run: cargo test --workspace --release
+      - name: Bundle
+        run: cargo xtask bundle-suite ${{ inputs.suite }} --release
+      - name: Pack
+        # tar keeps the file modes and symlinks of the bundles
+        run: tar -cf target/linux.tar -C target/bundled .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: target/linux.tar
+          if-no-files-found: error
+
   package:
-    needs: [guides, windows, macos]
+    needs: [guides, windows, macos, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -159,10 +189,15 @@ jobs:
       - name: Zip each suite per platform
         run: |
           set -euo pipefail
-          mkdir -p mac dist
+          mkdir -p mac linux dist
           tar -xf in/macos/macos.tar -C mac
-          for platform in Windows macOS; do
-            root=$([ "$platform" = Windows ] && echo in/windows || echo mac)
+          tar -xf in/linux/linux.tar -C linux
+          for platform in Windows macOS Linux; do
+            case "$platform" in
+              Windows) root=in/windows ;;
+              macOS) root=mac ;;
+              Linux) root=linux ;;
+            esac
             for dir in "$root"/*/; do
               suite=$(basename "$dir")
               # Guides are in Manuals/<suite>, or Manuals/Breakers for "Breakers Audio"
@@ -180,7 +215,8 @@ jobs:
       - name: Manifest (for the installer)
         run: |
           python3 repo/tools/release/manifest.py --version "$VERSION" --commit "$GITHUB_SHA" \
-            --repo "$GITHUB_REPOSITORY" --windows in/windows --macos mac --dist dist
+            --repo "$GITHUB_REPOSITORY" --windows in/windows --macos mac --linux linux \
+            --dist dist
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ inputs.version }}
