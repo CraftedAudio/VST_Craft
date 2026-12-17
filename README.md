@@ -19,6 +19,16 @@ Tested in REAPER and FL Studio on Windows, Ableton Live on macOS, and AudioCraft
 
 To install by hand instead, download the suite zips from this repo's [Releases](https://github.com/CraftedAudio/VST_Craft/releases) and copy the `.vst3` and `.clap` files to your plugin folders. You'll need to check for updates yourself. If you switch to the installer later, it removes copies placed directly in the VST3 or CLAP folder, so hosts don't list them twice.
 
+### Pro Tools
+
+Pro Tools loads only AAX plugins, and these plugins come as VST3 and CLAP only. To use them in Pro Tools, load the VST3 versions inside a host plugin. [Plugin Buddy](https://www.modalics.com/products/plugin-buddy-free) from Modalics is free (a free account is needed to download it), runs as an AAX plugin on Windows and macOS, and hosts chains of VST3 effects and instruments:
+
+1. Install the plugins as above, then install Plugin Buddy.
+2. In Pro Tools, insert **Plugin Buddy** on a track.
+3. In Plugin Buddy, scan for plugins and load the one you want.
+
+This route isn't tested by us. Report problems in [Issues](https://github.com/CraftedAudio/VST_Craft/issues).
+
 ## Clean-room development
 
 Every plugin here is a clean-room implementation. Where a plugin follows an existing product, it was written only from that product's published user manual, public standards, papers and textbooks, never from its code, binaries, presets, samples or artwork. All DSP, artwork, panels, knobs, presets and user guides are our own. The original products and their makers are not named anywhere in the project. The rules, and how assets, downloads and test files are handled, are in [CLEAN-ROOM.md](CLEAN-ROOM.md).
