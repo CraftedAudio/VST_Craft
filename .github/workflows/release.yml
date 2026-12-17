@@ -54,7 +54,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Version format, and the same version in Cargo.toml
         env:
           VERSION: ${{ inputs.version }}
@@ -76,8 +76,8 @@ jobs:
     # The guides use the open-licensed fonts in tools/manuals/fonts
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
       - name: Build the user guides
@@ -85,7 +85,7 @@ jobs:
         run: |
           pip install reportlab==5.0.1 pillow==12.3.0
           python tools/manuals/build.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: guides
           path: Manuals/**/*.pdf
@@ -96,7 +96,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
       - name: Tests
         if: ${{ inputs.run_tests }}
@@ -105,7 +105,7 @@ jobs:
       - name: Bundle
         shell: bash
         run: cargo xtask bundle-suite ${{ inputs.suite }} --release
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: windows
           path: target/bundled/
@@ -119,7 +119,7 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: "10.15"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Rust targets (both macOS architectures)
         run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
       - uses: Swatinem/rust-cache@v2
@@ -138,7 +138,7 @@ jobs:
               codesign --force --deep --sign - "$bundle"
             done
           tar -cf ../macos.tar .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: macos
           path: target/macos.tar
@@ -150,7 +150,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: System libraries (X11, Wayland, OpenGL, ALSA, JACK)
         # libwayland-dev: the file dialogs (rfd) link wayland-client
         run: |
@@ -167,7 +167,7 @@ jobs:
       - name: Pack
         # tar keeps the file modes and symlinks of the bundles
         run: tar -cf target/linux.tar -C target/bundled .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: linux
           path: target/linux.tar
@@ -181,10 +181,10 @@ jobs:
     env:
       VERSION: ${{ inputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           path: repo
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           path: in
       - name: Zip each suite per platform
@@ -218,7 +218,7 @@ jobs:
           python3 repo/tools/release/manifest.py --version "$VERSION" --commit "$GITHUB_SHA" \
             --repo "$GITHUB_REPOSITORY" --windows in/windows --macos mac --linux linux \
             --dist dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: release-${{ inputs.version }}
           path: |
