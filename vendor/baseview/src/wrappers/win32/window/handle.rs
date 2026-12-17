@@ -1,4 +1,4 @@
-﻿use crate::dpi::{PhysicalPosition, PhysicalSize};
+use crate::dpi::{PhysicalPosition, PhysicalSize};
 use crate::wrappers::win32::dpi::{Dpi, DpiAwarenessGuard};
 use crate::wrappers::win32::style::WindowStyle;
 use crate::wrappers::win32::user32::ExtendedUser32;
@@ -12,8 +12,8 @@ use windows::Win32::System::Ole::IDropTarget;
 use windows_core::{Error, Interface, InterfaceRef, Result, HRESULT};
 use windows_sys::Win32::Foundation::{SetLastError, FALSE, HWND, LPARAM, POINT, S_OK, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
-    GetUpdateRect, InvalidateRect, MonitorFromWindow, ScreenToClient, ValidateRect,
-    MONITOR_DEFAULTTOPRIMARY,
+    BeginPaint, EndPaint, GetUpdateRect, InvalidateRect, MonitorFromWindow, ScreenToClient,
+    ValidateRect, MONITOR_DEFAULTTOPRIMARY, PAINTSTRUCT,
 };
 use windows_sys::Win32::System::Ole::{RegisterDragDrop, RevokeDragDrop};
 use windows_sys::Win32::UI::HiDpi::{DPI_HOSTING_BEHAVIOR_MIXED, MDT_DEFAULT};
@@ -21,9 +21,10 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetFocus, ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    DestroyWindow, GetWindowLongPtrW, GetWindowLongW, KillTimer, PostMessageW, SetParent, SetTimer,
-    SetWindowLongPtrW, SetWindowPos, ShowWindow, GWLP_USERDATA, GWL_EXSTYLE, GWL_STYLE,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SW_HIDE, SW_SHOW, WINDOW_LONG_PTR_INDEX, WM_USER,
+    DestroyWindow, GetWindowLongPtrW, GetWindowLongW, IsWindow, KillTimer, PostMessageW,
+    SetParent, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWLP_USERDATA, GWL_EXSTYLE,
+    GWL_STYLE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SW_HIDE, SW_SHOW,
+    WINDOW_LONG_PTR_INDEX, WM_USER,
 };
 
 pub(crate) const BV_WINDOW_MUST_CLOSE: u32 = WM_USER + 1;
@@ -259,6 +260,9 @@ impl HWnd {
     }
 
     pub fn set_focus(&self) -> Result<()> {
+        // PATCHED: clear stale thread LastError before SetFocus, since SetFocus returning NULL
+        // can mean "no previous focus" rather than failure (see set_userdata_ptr / get_long).
+        unsafe { SetLastError(0) };
         let previous = unsafe { SetFocus(self.as_raw()) };
         if !previous.is_null() {
             return Ok(());
@@ -272,6 +276,10 @@ impl HWnd {
         }
 
         Err(error)
+    }
+
+    pub fn is_window(&self) -> bool {
+        unsafe { IsWindow(self.as_raw()) != 0 }
     }
 
     pub fn destroy(&self) -> Result<()> {
@@ -326,6 +334,21 @@ impl HWnd {
         Ok(PhysicalPosition::new(pt.x, pt.y))
     }
 
+    pub fn begin_paint(&self) -> Option<(PAINTSTRUCT, Rect)> {
+        let mut ps: PAINTSTRUCT = unsafe { core::mem::zeroed() };
+        let hdc = unsafe { BeginPaint(self.as_raw(), &mut ps) };
+        if hdc.is_null() {
+            return None;
+        }
+
+        Some((ps, Rect(ps.rcPaint)))
+    }
+
+    pub fn end_paint(&self, ps: &PAINTSTRUCT) {
+        let _ = unsafe { EndPaint(self.as_raw(), ps) };
+    }
+
+    #[expect(dead_code, reason = "Retained for completeness alongside begin_paint/end_paint")]
     pub fn get_update_rect(&self) -> Option<Rect> {
         let mut rect = Rect::EMPTY;
 
@@ -338,6 +361,7 @@ impl HWnd {
         Some(rect)
     }
 
+    #[expect(dead_code, reason = "Retained for completeness alongside begin_paint/end_paint")]
     pub fn validate_rect(&self, rect: Rect) {
         let _ = unsafe { ValidateRect(self.as_raw(), &rect.0) };
     }

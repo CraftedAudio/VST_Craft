@@ -75,6 +75,10 @@ pub fn create(
                         Ok("output") => ui.show_output = true,
                         Ok("analyzer") => ui.show_analyzer = true,
                         Ok("spectral") => ui.show_spectral = true,
+                        Ok("spectral_eq") => {
+                            ui.show_spectral = true;
+                            ui.edit_layer = EditLayer::Spectral;
+                        }
                         _ => {}
                     }
                 }
@@ -92,88 +96,43 @@ pub fn create(
     )
 }
 
-/// Transient GUI state (selection, gestures, popups).
-pub struct UiState {
+/// Which 24-band EQ layer is currently interactive on the display.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum EditLayer {
+    #[default]
+    Main,
+    Spectral,
+}
+
+/// Per-layer selection, hover, reservation and live-edit state shared by Main EQ and Spectral Weighting EQ.
+pub struct LayerState {
     pub selected: [bool; NUM_BANDS],
     /// The band whose values the band panel shows.
     pub primary: Option<usize>,
-    pub drag: Option<display::Drag>,
     pub hover_band: Option<usize>,
-    /// Band whose hover label is showing, and the label's last rect.
-    pub label: Option<(usize, Rect)>,
-    pub context_band: Option<usize>,
-    pub value_entry: Option<display::ValueEntry>,
-    pub fmin: f64,
-    pub fmax: f64,
-    pub soloing: Option<usize>,
-    /// Where the Solo button was pressed, until the hold turns into a band drag.
-    pub solo_press: Option<Pos2>,
-    pub show_analyzer: bool,
-    pub show_output: bool,
-    pub show_spectral: bool,
-    /// Screen areas covered by floating panels this frame; the display ignores the mouse there.
-    pub overlays: Vec<Rect>,
-    pub meter_hold: [f32; 2],
-    pub meter_level: [f32; 2],
     /// Slots claimed by a new band whose `used` flag hasn't come back from the host yet.
     pub reserved: [bool; NUM_BANDS],
     /// `used` flags as of the previous frame, to notice bands removed from elsewhere.
     pub prev_used: [bool; NUM_BANDS],
-    /// EQ Sketch button: dragging the display draws a curve instead of selecting.
-    pub sketch_mode: bool,
-    /// The stroke being drawn, left to right.
-    pub sketch: Option<Vec<craft_dsp::eqfit::SketchPoint>>,
-    pub matching: match_panel::MatchUi,
     /// Band values the editor just set. The host only reports them back with its next audio
     /// block, so the display draws these meanwhile to follow the mouse smoothly.
     pub live: [Option<display::Live>; NUM_BANDS],
-    /// Debug builds only, for screenshots: a band whose hover label always shows (`FP_HOVER`)
-    /// and a request to open EQ Match on the first frame (`FP_OPEN=match`).
-    pub debug_label: Option<usize>,
-    pub debug_open_match: bool,
-    /// Frame-rate smoothed spectral reduction curve and dynamic band gains.
-    pub smooth_spectral_gr: [f32; crate::spectral::SPECTRAL_BANDS],
-    pub smooth_dyn_gain: [f32; NUM_BANDS],
-    /// Reusable GPU curve/mesh buffers and per-band response cache.
-    pub display_cache: display::DisplayCache,
 }
 
-impl Default for UiState {
+impl Default for LayerState {
     fn default() -> Self {
         Self {
             selected: [false; NUM_BANDS],
             primary: None,
-            drag: None,
             hover_band: None,
-            label: None,
-            context_band: None,
-            value_entry: None,
-            fmin: 10.0,
-            fmax: 30_000.0,
-            soloing: None,
-            solo_press: None,
-            show_analyzer: false,
-            show_output: false,
-            show_spectral: false,
-            overlays: Vec::new(),
-            meter_hold: [-100.0; 2],
-            meter_level: [-100.0; 2],
             reserved: [false; NUM_BANDS],
             prev_used: [false; NUM_BANDS],
-            sketch_mode: false,
-            sketch: None,
-            matching: Default::default(),
             live: [None; NUM_BANDS],
-            debug_label: None,
-            debug_open_match: false,
-            smooth_spectral_gr: [0.0; crate::spectral::SPECTRAL_BANDS],
-            smooth_dyn_gain: [0.0; NUM_BANDS],
-            display_cache: Default::default(),
         }
     }
 }
 
-impl UiState {
+impl LayerState {
     pub fn selection(&self) -> Vec<usize> {
         (0..NUM_BANDS).filter(|&i| self.selected[i]).collect()
     }
@@ -196,6 +155,96 @@ impl UiState {
     pub fn deselect_all(&mut self) {
         self.selected = [false; NUM_BANDS];
         self.primary = None;
+    }
+}
+
+/// Transient GUI state (selection, gestures, popups).
+pub struct UiState {
+    pub edit_layer: EditLayer,
+    pub main: LayerState,
+    pub weight: LayerState,
+    pub drag: Option<display::Drag>,
+    /// Band whose hover label is showing, and the label's last rect.
+    pub label: Option<(usize, Rect)>,
+    pub context_band: Option<usize>,
+    pub value_entry: Option<display::ValueEntry>,
+    pub fmin: f64,
+    pub fmax: f64,
+    pub soloing: Option<usize>,
+    /// Where the Solo button was pressed, until the hold turns into a band drag.
+    pub solo_press: Option<Pos2>,
+    pub show_analyzer: bool,
+    pub show_output: bool,
+    pub show_spectral: bool,
+    /// Screen areas covered by floating panels this frame; the display ignores the mouse there.
+    pub overlays: Vec<Rect>,
+    pub meter_hold: [f32; 2],
+    pub meter_level: [f32; 2],
+    /// EQ Sketch button: dragging the display draws a curve instead of selecting.
+    pub sketch_mode: bool,
+    /// The stroke being drawn, left to right.
+    pub sketch: Option<Vec<craft_dsp::eqfit::SketchPoint>>,
+    pub matching: match_panel::MatchUi,
+    /// Debug builds only, for screenshots: a band whose hover label always shows (`FP_HOVER`)
+    /// and a request to open EQ Match on the first frame (`FP_OPEN=match`).
+    pub debug_label: Option<usize>,
+    pub debug_open_match: bool,
+    /// Frame-rate smoothed spectral reduction curve and dynamic band gains.
+    pub smooth_spectral_gr: [f32; crate::spectral::SPECTRAL_BANDS],
+    pub smooth_dyn_gain: [f32; NUM_BANDS],
+    /// Reusable GPU curve/mesh buffers and per-band response cache.
+    pub display_cache: display::DisplayCache,
+}
+
+impl Default for UiState {
+    fn default() -> Self {
+        Self {
+            edit_layer: EditLayer::Main,
+            main: LayerState::default(),
+            weight: LayerState::default(),
+            drag: None,
+            label: None,
+            context_band: None,
+            value_entry: None,
+            fmin: 10.0,
+            fmax: 30_000.0,
+            soloing: None,
+            solo_press: None,
+            show_analyzer: false,
+            show_output: false,
+            show_spectral: false,
+            overlays: Vec::new(),
+            meter_hold: [-100.0; 2],
+            meter_level: [-100.0; 2],
+            sketch_mode: false,
+            sketch: None,
+            matching: Default::default(),
+            debug_label: None,
+            debug_open_match: false,
+            smooth_spectral_gr: [0.0; crate::spectral::SPECTRAL_BANDS],
+            smooth_dyn_gain: [0.0; NUM_BANDS],
+            display_cache: Default::default(),
+        }
+    }
+}
+
+impl UiState {
+    pub fn active(&self) -> &LayerState {
+        match self.edit_layer {
+            EditLayer::Main => &self.main,
+            EditLayer::Spectral => &self.weight,
+        }
+    }
+
+    pub fn active_mut(&mut self) -> &mut LayerState {
+        match self.edit_layer {
+            EditLayer::Main => &mut self.main,
+            EditLayer::Spectral => &mut self.weight,
+        }
+    }
+
+    pub fn select_only(&mut self, i: usize) {
+        self.active_mut().select_only(i);
     }
 
     pub fn over_overlay(&self, p: Pos2) -> bool {
@@ -302,7 +351,8 @@ impl NiceEguiApp for EqEditor {
                     self.ui.overlays.push(r);
                 }
                 if presets.loaded {
-                    self.ui.deselect_all();
+                    self.ui.main.deselect_all();
+                    self.ui.weight.deselect_all();
                     self.history.touch();
                 }
 
@@ -360,7 +410,8 @@ impl NiceEguiApp for EqEditor {
             || self.shared.spectral_peak_gr_db.load(std::sync::atomic::Ordering::Relaxed) < -0.05
             || self.ui.smooth_spectral_gr.iter().any(|&g| g < -0.02)
             || self.ui.smooth_dyn_gain.iter().any(|&g| g.abs() > 0.02)
-            || self.ui.live.iter().any(Option::is_some)
+            || self.ui.main.live.iter().any(Option::is_some)
+            || self.ui.weight.live.iter().any(Option::is_some)
             || self.history.is_pending();
         if animating {
             ui.ctx().request_repaint_after(Duration::from_millis(16));

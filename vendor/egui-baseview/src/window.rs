@@ -645,7 +645,12 @@ impl<A: App> WindowHandler for EguiWindow<A> {
                     )));
                 }
                 ViewportCommand::Focus => {
-                    self.window.focus()?;
+                    if let Err(err) = self.window.focus() {
+                        #[cfg(any(feature = "tracing", feature = "log"))]
+                        warn!("Failed to focus window from ViewportCommand: {}", err);
+                        #[cfg(not(any(feature = "tracing", feature = "log")))]
+                        let _ = err;
+                    }
                 }
                 _ => {}
             }
@@ -758,9 +763,10 @@ impl<A: App> WindowHandler for EguiWindow<A> {
 
         egui_input.screen_rect = Some(screen_rect);
 
-        let viewport_info = egui_input.viewports.get_mut(&self.viewport_id).unwrap();
-        viewport_info.native_pixels_per_point = Some(new_size.scale_factor as f32);
-        viewport_info.inner_rect = Some(screen_rect);
+        if let Some(viewport_info) = egui_input.viewports.get_mut(&self.viewport_id) {
+            viewport_info.native_pixels_per_point = Some(new_size.scale_factor as f32);
+            viewport_info.inner_rect = Some(screen_rect);
+        }
 
         self.system_scale_factor.set(new_size.scale_factor);
 
@@ -783,12 +789,19 @@ impl<A: App> WindowHandler for EguiWindow<A> {
         // Automatically on click. Request focus explicitly before forwarding the event.
         //
         // TODO: Check if this is still necessary.
+        // PATCHED: focusing inside wnd_proc can fail when the host disables/defocuses the window
+        // or transfers focus across threads; never unwrap inside a non-unwinding FFI callback.
         if matches!(
             event,
             baseview::Event::Mouse(baseview::MouseEvent::ButtonPressed { .. })
         ) && !self.window.has_focus()
         {
-            self.window.focus().unwrap();
+            if let Err(err) = self.window.focus() {
+                #[cfg(any(feature = "tracing", feature = "log"))]
+                warn!("Failed to focus window on click: {}", err);
+                #[cfg(not(any(feature = "tracing", feature = "log")))]
+                let _ = err;
+            }
         }
 
         let mut egui_input = self.egui_input.borrow_mut();
@@ -984,19 +997,15 @@ impl<A: App> WindowHandler for EguiWindow<A> {
             baseview::Event::Window(event) => match event {
                 baseview::WindowEvent::Focused => {
                     egui_input.events.push(egui::Event::WindowFocused(true));
-                    egui_input
-                        .viewports
-                        .get_mut(&self.viewport_id)
-                        .unwrap()
-                        .focused = Some(true);
+                    if let Some(viewport_info) = egui_input.viewports.get_mut(&self.viewport_id) {
+                        viewport_info.focused = Some(true);
+                    }
                 }
                 baseview::WindowEvent::Unfocused => {
                     egui_input.events.push(egui::Event::WindowFocused(false));
-                    egui_input
-                        .viewports
-                        .get_mut(&self.viewport_id)
-                        .unwrap()
-                        .focused = Some(false);
+                    if let Some(viewport_info) = egui_input.viewports.get_mut(&self.viewport_id) {
+                        viewport_info.focused = Some(false);
+                    }
                 }
                 baseview::WindowEvent::WillClose => {}
                 _ => {}

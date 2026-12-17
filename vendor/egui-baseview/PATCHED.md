@@ -56,4 +56,16 @@ so in every plugin the host's play/stop works while the plugin window has focus.
 the spacebar itself (checked 2026-11-19); one that needs it calls
 `frame.set_key_capture(KeyCapture::CaptureAll)` in its `ui()`.
 
+## Safe focus and OpenGL context handling inside `wnd_proc` and `Drop`
+
+`src/window.rs`, `on_event()` and `resized()`, and `src/renderer/opengl/renderer.rs`:
+
+- Removed `.unwrap()` on `self.window.focus()` (which aborted hosts with `0xC0000409` whenever the
+  host window refused focus during `WM_LBUTTONDOWN`) and on viewport map lookups.
+- Removed `.expect()` / `.unwrap()` on `gl_context()`, `make_current()`, `swap_buffers()`, and
+  `make_not_current()` inside `Renderer::render()`.
+- Stored `WindowContext` on `Renderer` so `Renderer::drop()` calls `make_current()` before
+  `self.painter.destroy()` and `make_not_current()` afterwards, instead of deleting GL object IDs
+  into another open plugin's active OpenGL context or leaking them with no context current.
+
 Remove this directory and the `[patch.crates-io]` entry if upstream gains an equivalent.

@@ -18,17 +18,22 @@ const PAD: f32 = 14.0;
 
 impl Coords {
     pub fn x(&self, freq: f64) -> f32 {
-        let t = (freq / self.fmin).ln() / (self.fmax / self.fmin).ln();
+        let fmin = self.fmin.max(1e-6);
+        let fmax = self.fmax.max(fmin * 1.0001);
+        let t = (freq.max(1e-6) / fmin).ln() / (fmax / fmin).ln();
         self.rect.left() + t as f32 * self.rect.width()
     }
 
     pub fn freq(&self, x: f32) -> f64 {
-        let t = ((x - self.rect.left()) / self.rect.width()) as f64;
-        self.fmin * (self.fmax / self.fmin).powf(t)
+        let fmin = self.fmin.max(1e-6);
+        let fmax = self.fmax.max(fmin * 1.0001);
+        let w = self.rect.width().max(1.0) as f64;
+        let t = (x - self.rect.left()) as f64 / w;
+        fmin * (fmax / fmin).powf(t)
     }
 
     fn half_height(&self) -> f32 {
-        self.rect.height() / 2.0 - PAD
+        (self.rect.height() / 2.0 - PAD).max(1.0)
     }
 
     pub fn y(&self, db: f32) -> f32 {

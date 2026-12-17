@@ -293,7 +293,7 @@ pub fn show(
     }
     st.matching.refresh(shared);
     let free = (0..params.bands.len())
-        .filter(|&i| !params.bands[i].used.value() && !st.reserved[i])
+        .filter(|&i| !params.bands[i].used.value() && !st.main.reserved[i])
         .count();
     let m = &shared.matching;
     let mut close = false;
@@ -302,7 +302,7 @@ pub fn show(
     let area = egui::Area::new(egui::Id::unique("eq_match_panel"))
         .pivot(Align2::CENTER_TOP)
         .fixed_pos(pos2(coords.rect.center().x, coords.rect.top() + 8.0))
-        .order(egui::Order::Foreground)
+        .order(egui::Order::Middle)
         .show(ui.ctx(), |ui| {
             egui::Frame::new()
                 .fill(with_alpha(theme::PANEL, 0.97))
@@ -485,8 +485,8 @@ pub fn show(
     st.overlays.push(area.response.rect);
 
     if let Some(designs) = finish {
-        let created = bands::create_many(setter, params, &mut st.reserved, &designs);
-        st.select_many(&created);
+        let created = bands::create_many(setter, params, &mut st.main.reserved, &designs);
+        st.main.select_many(&created);
         close = true;
     }
     if close {

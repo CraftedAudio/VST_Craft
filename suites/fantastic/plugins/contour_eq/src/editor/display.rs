@@ -1,13 +1,14 @@
 //! The interactive EQ display.
 
-use super::bands::{self, NewBand};
+use super::bands::{self, BandSlot, NewBand};
 use super::coords::Coords;
 use craft_gui::spectrum::Analyzer;
-use super::{match_panel, panel, spectral_panel::SPECTRAL_COLOR, UiState};
+use super::{match_panel, panel, spectral_panel::SPECTRAL_COLOR, EditLayer, LayerState, UiState};
 use craft_dsp::eqfit::{interpret_sketch, SketchPoint, SketchView};
 use crate::engine::Route;
 use crate::params::{
-    EqParams, Placement, ShapeParam, SlopeParam, MAX_FREQ, MAX_GAIN, MIN_FREQ, NUM_BANDS,
+    EqParams, Placement, ShapeParam, SlopeParam, WeightPlacement, MAX_FREQ, MAX_GAIN, MIN_FREQ,
+    NUM_BANDS,
 };
 use crate::shared::Shared;
 use craft_dsp::filter::{design_band, BandDesign, Shape, Sos};
@@ -47,46 +48,75 @@ pub struct Live {
     at: Instant,
 }
 
-/// A band's `(freq, gain, q)` as the display should show them.
-fn values(params: &EqParams, st: &UiState, i: usize) -> (f32, f32, f32) {
-    match st.live[i] {
+fn weight_route(placement: WeightPlacement, stereo: bool) -> Route {
+    match (placement, stereo) {
+        (WeightPlacement::Stereo, _) => Route::Both,
+        (WeightPlacement::Mid, false) => Route::Both,
+        (_, false) => Route::Off,
+        (WeightPlacement::Left, true) => Route::Ch0,
+        (WeightPlacement::Right, true) => Route::Ch1,
+        (WeightPlacement::Mid, true) => Route::Mid,
+        (WeightPlacement::Side, true) => Route::Side,
+    }
+}
+
+/// A band's `(freq, gain, q)` as the display should show them for one layer.
+fn values_in<B: BandSlot>(bands: &[B; NUM_BANDS], layer: &LayerState, i: usize) -> (f32, f32, f32) {
+    match layer.live[i] {
         Some(l) => (l.freq, l.gain, l.q),
         None => {
-            let b = &params.bands[i];
-            (b.freq.value(), b.gain.value(), b.q.value())
+            let b = &bands[i];
+            (b.freq_p().value(), b.gain_p().value(), b.q_p().value())
         }
     }
 }
 
-fn set_live(st: &mut UiState, i: usize, (freq, gain, q): (f32, f32, f32)) {
-    st.live[i] = Some(Live { freq, gain, q, at: Instant::now() });
+fn values(params: &EqParams, st: &UiState, i: usize) -> (f32, f32, f32) {
+    match st.edit_layer {
+        EditLayer::Main => values_in(&params.bands, &st.main, i),
+        EditLayer::Spectral => values_in(&params.spectral.bands, &st.weight, i),
+    }
+}
+
+fn set_live(layer: &mut LayerState, i: usize, (freq, gain, q): (f32, f32, f32)) {
+    layer.live[i] = Some(Live { freq, gain, q, at: Instant::now() });
 }
 
 /// Drops live values once the host has caught up or they have been held long enough.
-fn expire_live(params: &EqParams, st: &mut UiState) {
-    let dragging: Vec<usize> = match &st.drag {
-        Some(Drag { kind: DragKind::Bands, starts, .. }) => starts.iter().map(|s| s.0).collect(),
-        _ => Vec::new(),
-    };
+fn expire_live_in<B: BandSlot>(bands: &[B; NUM_BANDS], layer: &mut LayerState, dragging: &[usize]) {
     for i in 0..NUM_BANDS {
-        let Some(l) = st.live[i] else { continue };
+        let Some(l) = layer.live[i] else { continue };
         if dragging.contains(&i) {
             continue;
         }
-        let b = &params.bands[i];
-        let caught_up = (b.freq.value() / l.freq - 1.0).abs() < 1e-4
-            && (b.gain.value() - l.gain).abs() < 1e-3
-            && (b.q.value() / l.q - 1.0).abs() < 1e-4;
+        let b = &bands[i];
+        let caught_up = (b.freq_p().value() / l.freq - 1.0).abs() < 1e-4
+            && (b.gain_p().value() - l.gain).abs() < 1e-3
+            && (b.q_p().value() / l.q - 1.0).abs() < 1e-4;
         if caught_up || l.at.elapsed() > LIVE_HOLD {
-            st.live[i] = None;
+            layer.live[i] = None;
         }
     }
+}
+
+fn expire_live(params: &EqParams, st: &mut UiState) {
+    let mut main_dragging = Vec::new();
+    let mut weight_dragging = Vec::new();
+    if let Some(Drag { kind: DragKind::Bands(layer), starts, .. }) = &st.drag {
+        let dst = match layer {
+            EditLayer::Main => &mut main_dragging,
+            EditLayer::Spectral => &mut weight_dragging,
+        };
+        dst.extend(starts.iter().map(|s| s.0));
+    }
+    expire_live_in(&params.bands, &mut st.main, &main_dragging);
+    expire_live_in(&params.spectral.bands, &mut st.weight, &weight_dragging);
 }
 
 pub enum DragKind {
     /// The mouse went down on this node but hasn't moved past the dead zone yet.
     Pending(usize),
-    Bands,
+    Bands(EditLayer),
     Marquee { additive: bool, base: [bool; NUM_BANDS] },
     Scale { fmin: f64, fmax: f64, anchor: f64 },
     Sketch,
@@ -150,6 +180,7 @@ pub struct Drag {
 }
 
 pub struct ValueEntry {
+    layer: EditLayer,
     band: usize,
     freq: String,
     gain: String,
@@ -180,32 +211,66 @@ pub struct DisplayCache {
     band_static: [BandStaticCache; NUM_BANDS],
     band_dyn: [BandDynCache; NUM_BANDS],
     stereo_total: Vec<f32>,
+    weight_static: [BandStaticCache; NUM_BANDS],
+    weight_total: Vec<f32>,
     spectral_curve: Vec<f32>,
     spec_ys: Vec<f32>,
     preview_db: Vec<f32>,
     views: Vec<BandView>,
+    weight_views: Vec<BandView>,
+}
+
+fn hq_hash_bands<B: BandSlot>(bands: &[B; NUM_BANDS], seed: u64, hq_hash: &mut u64) {
+    for (i, b) in bands.iter().enumerate() {
+        if !b.used_p().value() || !b.enabled_p().value() {
+            continue;
+        }
+        let shape = b.shape_p().value().shape();
+        let q = b.q_p().value();
+        let slope = b.slope_p().value().db();
+        if q > 2.5 || matches!(shape, Shape::Notch | Shape::BandPass) || slope >= 36.0 {
+            let f_bits = (b.freq_p().value() * 100.0).round() as u64;
+            let q_bits = (q * 10.0).round() as u64;
+            let item = ((i as u64) ^ seed)
+                .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                ^ f_bits.rotate_left(17)
+                ^ q_bits.rotate_left(37);
+            *hq_hash ^= item;
+        }
+    }
+}
+
+fn push_hq_xs<B: BandSlot>(bands: &[B; NUM_BANDS], coords: &Coords, xs: &mut Vec<f32>) {
+    let left = coords.rect.left();
+    let right = coords.rect.right();
+    for b in bands {
+        if !b.used_p().value() || !b.enabled_p().value() {
+            continue;
+        }
+        let shape = b.shape_p().value().shape();
+        let q = b.q_p().value() as f64;
+        let slope = b.slope_p().value().db();
+        if q > 2.5 || matches!(shape, Shape::Notch | Shape::BandPass) || slope >= 36.0 {
+            let f0 = b.freq_p().value() as f64;
+            let half_oct = (0.5 / q.max(1.0)).clamp(0.03, 0.25);
+            for k in -3..=3 {
+                let f = f0 * 2f64.powf(k as f64 / 3.0 * half_oct);
+                if f > coords.fmin && f < coords.fmax {
+                    let x = coords.x(f);
+                    if x > left + 0.2 && x < right - 0.2 {
+                        xs.push(x);
+                    }
+                }
+            }
+        }
+    }
 }
 
 impl DisplayCache {
     fn update_grid(&mut self, coords: &Coords, params: &EqParams) {
         let mut hq_hash = 0u64;
-        for (i, b) in params.bands.iter().enumerate() {
-            if !b.used.value() || !b.enabled.value() {
-                continue;
-            }
-            let shape = b.shape();
-            let q = b.q.value();
-            let slope = b.slope.value().db();
-            if q > 2.5 || matches!(shape, Shape::Notch | Shape::BandPass) || slope >= 36.0 {
-                let f_bits = (b.freq.value() * 100.0).round() as u64;
-                let q_bits = (q * 10.0).round() as u64;
-                let item = (i as u64)
-                    .wrapping_mul(0x9e37_79b9_7f4a_7c15)
-                    ^ f_bits.rotate_left(17)
-                    ^ q_bits.rotate_left(37);
-                hq_hash ^= item;
-            }
-        }
+        hq_hash_bands(&params.bands, 0, &mut hq_hash);
+        hq_hash_bands(&params.spectral.bands, 0x517cc1b7_2722_0a95, &mut hq_hash);
         let key = (
             coords.rect.left().to_bits(),
             coords.rect.width().to_bits(),
@@ -229,27 +294,8 @@ impl DisplayCache {
         }
 
         // Extra samples clustered around narrow / steep bands so notches and peaks stay smooth.
-        for b in &params.bands {
-            if !b.used.value() || !b.enabled.value() {
-                continue;
-            }
-            let shape = b.shape();
-            let q = b.q.value() as f64;
-            let slope = b.slope.value().db();
-            if q > 2.5 || matches!(shape, Shape::Notch | Shape::BandPass) || slope >= 36.0 {
-                let f0 = b.freq.value() as f64;
-                let half_oct = (0.5 / q.max(1.0)).clamp(0.03, 0.25);
-                for k in -3..=3 {
-                    let f = f0 * 2f64.powf(k as f64 / 3.0 * half_oct);
-                    if f > coords.fmin && f < coords.fmax {
-                        let x = coords.x(f);
-                        if x > left + 0.2 && x < right - 0.2 {
-                            self.xs.push(x);
-                        }
-                    }
-                }
-            }
-        }
+        push_hq_xs(&params.bands, coords, &mut self.xs);
+        push_hq_xs(&params.spectral.bands, coords, &mut self.xs);
 
         self.xs.sort_by(f32::total_cmp);
         self.xs.dedup_by(|b, a| (*b - *a).abs() < 0.15);
@@ -280,40 +326,46 @@ struct BandView {
     sat_db: f32,
 }
 
+/// Read-only view into one EQ layer's band list and response caches.
+struct BandLayer<'a> {
+    views: &'a [BandView],
+    static_cache: &'a [BandStaticCache; NUM_BANDS],
+    dyn_cache: Option<&'a [BandDynCache; NUM_BANDS]>,
+}
+
 impl BandView {
-    fn static_db<'a>(&self, cache: &'a DisplayCache) -> &'a [f32] {
-        &cache.band_static[self.index].db
+    fn static_db<'a>(&self, sc: &'a [BandStaticCache; NUM_BANDS]) -> &'a [f32] {
+        &sc[self.index].db
     }
 
-    fn dyn_db<'a>(&self, cache: &'a DisplayCache) -> Option<&'a [f32]> {
-        self.has_dyn.then_some(cache.band_dyn[self.index].db.as_slice())
+    fn dyn_db<'a>(&self, dc: Option<&'a [BandDynCache; NUM_BANDS]>) -> Option<&'a [f32]> {
+        let dc = dc?;
+        self.has_dyn.then_some(dc[self.index].db.as_slice())
     }
 
-    fn effective_db<'a>(&self, cache: &'a DisplayCache) -> &'a [f32] {
-        if self.has_dyn {
-            &cache.band_dyn[self.index].db
-        } else {
-            &cache.band_static[self.index].db
+    fn effective_db<'a>(&self, layer: &BandLayer<'a>) -> &'a [f32] {
+        match (self.has_dyn, layer.dyn_cache) {
+            (true, Some(dc)) => &dc[self.index].db,
+            _ => &layer.static_cache[self.index].db,
         }
     }
 
-    fn side_effective_db<'a>(&self, cache: &'a DisplayCache) -> Option<&'a [f32]> {
+    fn side_effective_db<'a>(&self, layer: &BandLayer<'a>) -> Option<&'a [f32]> {
         if !self.has_side {
             return None;
         }
-        Some(if self.has_dyn {
-            &cache.band_dyn[self.index].side_db
-        } else {
-            &cache.band_static[self.index].side_db
+        Some(match (self.has_dyn, layer.dyn_cache) {
+            (true, Some(dc)) => &dc[self.index].side_db,
+            _ => &layer.static_cache[self.index].side_db,
         })
     }
 
     /// This band's contribution to the curve of `route` (Ch0, Ch1, Mid or Side).
-    fn contribution<'a>(&self, route: Route, cache: &'a DisplayCache) -> Option<&'a [f32]> {
+    fn contribution<'a>(&self, route: Route, layer: &BandLayer<'a>) -> Option<&'a [f32]> {
         match (self.route, route) {
-            (Route::Blend, Route::Mid) => Some(self.effective_db(cache)),
-            (Route::Blend, Route::Side) => self.side_effective_db(cache),
-            (r, want) if r == want => Some(self.effective_db(cache)),
+            (Route::Blend, Route::Mid) => Some(self.effective_db(layer)),
+            (Route::Blend, Route::Side) => self.side_effective_db(layer),
+            (r, want) if r == want => Some(self.effective_db(layer)),
             _ => None,
         }
     }
@@ -338,6 +390,9 @@ pub fn show(
     st: &mut UiState,
 ) {
     let full = ui.max_rect();
+    if full.width() < 4.0 || full.height() < SCALE_HEIGHT + 4.0 {
+        return;
+    }
     let plot = Rect::from_min_max(full.min, pos2(full.max.x, full.max.y - SCALE_HEIGHT));
     let scale_rect = Rect::from_min_max(pos2(full.min.x, plot.max.y), full.max);
 
@@ -345,7 +400,7 @@ pub fn show(
     let analyzer = params.analyzer.read().map(|a| *a).unwrap_or_default();
     let sr = shared.sample_rate();
     let stereo = shared.is_stereo();
-    let coords = Coords {
+    let mut coords = Coords {
         rect: plot,
         fmin: st.fmin,
         fmax: st.fmax,
@@ -357,6 +412,7 @@ pub fn show(
     cache.update_grid(&coords, params);
     expire_live(params, st);
     build_views(params, shared, &coords, sr, stereo, st, &mut cache);
+    build_weight_views(params, &coords, sr, stereo, st, &mut cache);
 
     if std::mem::take(&mut st.debug_open_match) {
         st.matching.set_open(shared, true);
@@ -366,20 +422,55 @@ pub fn show(
     match_panel::show(ui, setter, params, shared, st, &coords);
     {
         let views = std::mem::take(&mut cache.views);
-        show_label(ui, setter, params, shared, st, &views);
-        update_solo(ui, setter, params, shared, st);
+        let weight_views = std::mem::take(&mut cache.weight_views);
+        let active_views = match st.edit_layer {
+            EditLayer::Main => &views,
+            EditLayer::Spectral => &weight_views,
+        };
+        show_label(ui, setter, params, shared, st, active_views);
+        let weight_banner = if st.edit_layer == EditLayer::Main {
+            update_solo(ui, setter, params, shared, st);
+            None
+        } else {
+            st.soloing = None;
+            st.solo_press = None;
+            shared.solo_band.store(-1, Ordering::Relaxed);
+            Some(draw_weight_banner(ui, setter, params, st, plot))
+        };
         show_value_entry(ui, setter, params, st);
 
         let response = ui.interact(plot, ui.scope_id().with("eq_display"), Sense::click_and_drag());
         let scale_response = ui.interact(scale_rect, ui.scope_id().with("freq_scale"), Sense::click_and_drag());
 
-        let sketch_armed = st.sketch_mode || (display.auto_sketch && views.is_empty());
-        let mutated = handle_input(ui, setter, params, st, &coords, &views, &cache, &response, stereo, sketch_armed);
-        handle_scale(st, &coords, &scale_response);
+        let sketch_armed = st.edit_layer == EditLayer::Main
+            && (st.sketch_mode || (display.auto_sketch && views.is_empty()));
+        let active_views = match st.edit_layer {
+            EditLayer::Main => &views,
+            EditLayer::Spectral => &weight_views,
+        };
+        let mutated = handle_input(
+            ui,
+            setter,
+            params,
+            st,
+            &coords,
+            active_views,
+            &cache,
+            &response,
+            stereo,
+            sketch_armed,
+        );
+        let scaled = handle_scale(st, &coords, &scale_response);
+        if scaled {
+            coords.fmin = st.fmin;
+            coords.fmax = st.fmax;
+        }
         cache.views = views;
-        if mutated {
+        cache.weight_views = weight_views;
+        if mutated || scaled {
             cache.update_grid(&coords, params);
             build_views(params, shared, &coords, sr, stereo, st, &mut cache);
+            build_weight_views(params, &coords, sr, stereo, st, &mut cache);
         }
 
         // Painting
@@ -388,30 +479,109 @@ pub fn show(
         draw_grid(&painter, &coords, scale_rect);
         draw_spectra(&painter, &coords, &mut cache, analyzers, &analyzer, sr);
         draw_spectral_curve(&painter, &coords, &mut cache, params, st);
-        draw_bands(&painter, &coords, &cache, st);
-        draw_results(&painter, &coords, &mut cache);
-        match_panel::draw_overlay(&painter, &coords, st, analyzer.tilt);
-        if st.sketch.is_none() && !st.sketch_mode {
-            draw_preview(ui, &painter, &coords, &mut cache, params, st, &response, sr);
-        }
-        draw_sketch(&painter, &coords, &cache.xs, &cache.freqs, st, sr);
-        draw_nodes(&painter, &coords, params, &cache.views, st);
-
-        if sketch_armed && st.sketch.is_none() {
-            let hint = if st.sketch_mode {
-                "EQ SKETCH: draw a curve from left to right"
-            } else {
-                "Click to add a band, or drag from left to right to sketch a curve"
-            };
-            // Below the Spectral range tags while they're shown
-            let y = plot.top() + if st.show_spectral { 30.0 } else { 14.0 };
-            painter.text(
-                pos2(plot.center().x, y),
-                Align2::CENTER_CENTER,
-                hint,
-                FontId::proportional(12.0),
-                with_alpha(theme::TEXT, 0.55),
-            );
+        match st.edit_layer {
+            EditLayer::Main => {
+                let show_weight_ghost = params.spectral.weight_eq_enabled.value()
+                    && cache.weight_views.iter().any(|v| v.enabled && v.route != Route::Off);
+                if show_weight_ghost {
+                    let wlayer = BandLayer {
+                        views: &cache.weight_views,
+                        static_cache: &cache.weight_static,
+                        dyn_cache: None,
+                    };
+                    compute_stereo_total(&wlayer, cache.xs.len(), &mut cache.weight_total);
+                    let pts: Vec<Pos2> = cache
+                        .xs
+                        .iter()
+                        .zip(&cache.weight_total)
+                        .map(|(&x, &d)| pos2(x, coords.y(d)))
+                        .collect();
+                    painter.extend(EShape::dashed_line(
+                        &pts,
+                        Stroke::new(1.3, with_alpha(SPECTRAL_COLOR, 0.55)),
+                        5.0,
+                        4.0,
+                    ));
+                }
+                let mlayer = BandLayer {
+                    views: &cache.views,
+                    static_cache: &cache.band_static,
+                    dyn_cache: Some(&cache.band_dyn),
+                };
+                draw_bands(&painter, &coords, &cache.xs, &mlayer, &st.main);
+                let mut total = std::mem::take(&mut cache.stereo_total);
+                draw_results(&painter, &coords, &mlayer, &cache.xs, theme::ACCENT, &mut total);
+                cache.stereo_total = total;
+                match_panel::draw_overlay(&painter, &coords, st, analyzer.tilt);
+                if st.sketch.is_none() && !st.sketch_mode {
+                    draw_preview(ui, &painter, &coords, &mut cache, params, st, &response, sr);
+                }
+                draw_sketch(&painter, &coords, &cache.xs, &cache.freqs, st, sr);
+                draw_nodes(
+                    &painter,
+                    &coords,
+                    Some((params, &st.smooth_dyn_gain)),
+                    &cache.views,
+                    &st.main,
+                    st.soloing,
+                );
+                if sketch_armed && st.sketch.is_none() {
+                    let hint = if st.sketch_mode {
+                        "EQ SKETCH: draw a curve from left to right"
+                    } else {
+                        "Click to add a band, or drag from left to right to sketch a curve"
+                    };
+                    let y = plot.top() + if st.show_spectral { 30.0 } else { 14.0 };
+                    painter.text(
+                        pos2(plot.center().x, y),
+                        Align2::CENTER_CENTER,
+                        hint,
+                        FontId::proportional(12.0),
+                        with_alpha(theme::TEXT, 0.55),
+                    );
+                }
+            }
+            EditLayer::Spectral => {
+                let mlayer = BandLayer {
+                    views: &cache.views,
+                    static_cache: &cache.band_static,
+                    dyn_cache: Some(&cache.band_dyn),
+                };
+                if cache.views.iter().any(|v| v.enabled && v.route != Route::Off) {
+                    compute_stereo_total(&mlayer, cache.xs.len(), &mut cache.stereo_total);
+                    let pts: Vec<Pos2> = cache
+                        .xs
+                        .iter()
+                        .zip(&cache.stereo_total)
+                        .map(|(&x, &d)| pos2(x, coords.y(d)))
+                        .collect();
+                    painter.add(EShape::line(pts, Stroke::new(1.3, with_alpha(theme::ACCENT, 0.35))));
+                }
+                let wlayer = BandLayer {
+                    views: &cache.weight_views,
+                    static_cache: &cache.weight_static,
+                    dyn_cache: None,
+                };
+                draw_bands(&painter, &coords, &cache.xs, &wlayer, &st.weight);
+                let mut total = std::mem::take(&mut cache.weight_total);
+                draw_results(&painter, &coords, &wlayer, &cache.xs, SPECTRAL_COLOR, &mut total);
+                cache.weight_total = total;
+                if st.sketch.is_none() && !st.sketch_mode {
+                    draw_preview(ui, &painter, &coords, &mut cache, params, st, &response, sr);
+                }
+                draw_nodes(&painter, &coords, None, &cache.weight_views, &st.weight, None);
+                if cache.weight_views.is_empty() {
+                    let (x, y) = weight_banner
+                        .map_or((plot.center().x, plot.top() + 14.0), |r| (r.center().x, r.bottom() + 10.0));
+                    painter.text(
+                        pos2(x, y),
+                        Align2::CENTER_TOP,
+                        "Double-click or click the 0 dB line to weight sensitivity (+ boost = more ducking)",
+                        FontId::proportional(11.5),
+                        with_alpha(SPECTRAL_COLOR, 0.65),
+                    );
+                }
+            }
         }
 
         if let Some(Drag {
@@ -481,7 +651,7 @@ fn build_views(
         }
         let b = &params.bands[i];
         let shape = b.shape();
-        let vals = values(params, st, i);
+        let vals = values_in(&params.bands, &st.main, i);
         let dynamic = b.is_dynamic() && b.dyn_enabled.value();
         let live = st.smooth_dyn_gain[i];
         let moving = dynamic && live.abs() > 0.01;
@@ -579,6 +749,53 @@ fn build_views(
     }
 }
 
+fn build_weight_views(
+    params: &EqParams,
+    coords: &Coords,
+    sr: f64,
+    stereo: bool,
+    st: &UiState,
+    cache: &mut DisplayCache,
+) {
+    let freqs = &cache.freqs;
+    let grid_gen = cache.grid_gen;
+    let sr_bits = sr.to_bits();
+    cache.weight_views.clear();
+
+    for i in 0..NUM_BANDS {
+        let b = &params.spectral.bands[i];
+        if !b.used.value() {
+            continue;
+        }
+        let shape = b.shape();
+        let vals = values_in(&params.spectral.bands, &st.weight, i);
+        let static_d = bands::weight_display_design(params, i, vals);
+        let key = (static_d, None, 0, 0, sr_bits, grid_gen);
+        let sc = &mut cache.weight_static[i];
+        if sc.key != Some(key) {
+            bands::response_db(&static_d, sr, freqs, &mut sc.db);
+            sc.side_db.clear();
+            sc.key = Some(key);
+        }
+
+        let node_db = if shape.has_gain() { vals.1 } else { 0.0 };
+        cache.weight_views.push(BandView {
+            index: i,
+            shape,
+            route: weight_route(b.placement.value(), stereo),
+            enabled: b.enabled.value(),
+            node: coords.pos(vals.0 as f64, node_db.clamp(-coords.db_range, coords.db_range)),
+            has_dyn: false,
+            dyn_range: 0.0,
+            color: bands::weight_color(i),
+            has_side: false,
+            side_node: None,
+            saturating: false,
+            sat_db: 0.0,
+        });
+    }
+}
+
 fn node_at(views: &[BandView], p: Pos2) -> Option<usize> {
     views
         .iter()
@@ -608,23 +825,31 @@ fn spectral_range_hit(coords: &Coords, params: &EqParams, st: &UiState, p: Pos2)
 }
 
 /// Sum of all enabled stereo bands at column `k`.
-fn stereo_total(views: &[BandView], cache: &DisplayCache, k: usize) -> f32 {
-    views
+fn stereo_total(layer: &BandLayer<'_>, k: usize) -> f32 {
+    layer
+        .views
         .iter()
         .filter(|v| v.enabled && v.route == Route::Both)
-        .map(|v| v.effective_db(cache)[k])
+        .map(|v| v.effective_db(layer)[k])
         .sum()
+}
+
+fn compute_stereo_total(layer: &BandLayer<'_>, n: usize, out: &mut Vec<f32>) {
+    out.resize(n, 0.0);
+    for k in 0..n {
+        out[k] = stereo_total(layer, k);
+    }
 }
 
 /// Whether `p` is within `CURVE_HIT` of the drawn curve. Measures the distance to the curve's
 /// segments, not just vertically, so steep slopes are as easy to hit as flat parts.
-fn near_curve(views: &[BandView], cache: &DisplayCache, coords: &Coords, p: Pos2) -> bool {
+fn near_curve(layer: &BandLayer<'_>, cache: &DisplayCache, coords: &Coords, p: Pos2) -> bool {
     let xs = &cache.xs;
     if xs.len() < 2 {
         return false;
     }
     let k = xs.iter().position(|&x| x >= p.x).unwrap_or(xs.len() - 1);
-    let at = |j: usize| pos2(xs[j], coords.y(stereo_total(views, cache, j)));
+    let at = |j: usize| pos2(xs[j], coords.y(stereo_total(layer, j)));
     let (lo, hi) = (k.saturating_sub(8), (k + 8).min(xs.len() - 1));
     (lo..hi).any(|j| {
         let (a, b) = (at(j), at(j + 1));
@@ -634,9 +859,62 @@ fn near_curve(views: &[BandView], cache: &DisplayCache, coords: &Coords, p: Pos2
     })
 }
 
-fn band_values(params: &EqParams, st: &UiState, i: usize) -> (usize, f32, f32, f32) {
-    let (f, g, q) = values(params, st, i);
-    (i, f, g, q)
+fn begin_drag_in<B: BandSlot>(
+    setter: &ParamSetter,
+    bands: &[B; NUM_BANDS],
+    starts: &[(usize, f32, f32, f32)],
+) {
+    for &(i, ..) in starts {
+        let b = &bands[i];
+        setter.begin_set_parameter(b.freq_p());
+        setter.begin_set_parameter(b.gain_p());
+        setter.begin_set_parameter(b.q_p());
+    }
+}
+
+fn end_drag_in<B: BandSlot>(
+    setter: &ParamSetter,
+    bands: &[B; NUM_BANDS],
+    starts: &[(usize, f32, f32, f32)],
+) {
+    for &(i, ..) in starts {
+        let b = &bands[i];
+        setter.end_set_parameter(b.freq_p());
+        setter.end_set_parameter(b.gain_p());
+        setter.end_set_parameter(b.q_p());
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_drag_in<B: BandSlot>(
+    setter: &ParamSetter,
+    params: &EqParams,
+    bands: &[B; NUM_BANDS],
+    starts: &[(usize, f32, f32, f32)],
+    octaves: f64,
+    db: f32,
+    delta_y: f32,
+    lock_q: bool,
+    live_updates: &mut Vec<(usize, (f32, f32, f32))>,
+) {
+    let mut max_gain = 0.0f32;
+    for &(i, f0, g0, q0) in starts {
+        let b = &bands[i];
+        let shape = b.shape_p().value().shape();
+        let freq = ((f0 as f64 * 2f64.powf(octaves)) as f32).clamp(MIN_FREQ, MAX_FREQ);
+        let (mut gain, mut q) = (g0, q0);
+        setter.set_parameter(b.freq_p(), freq);
+        if shape.has_gain() && !lock_q {
+            gain = (g0 + db).clamp(-MAX_GAIN, MAX_GAIN);
+            setter.set_parameter(b.gain_p(), gain);
+            max_gain = max_gain.max(gain.abs());
+        } else if shape.has_q(b.slope_p().value().db()) {
+            q = (q0 * 2f32.powf(-delta_y / 80.0)).clamp(0.025, 40.0);
+            setter.set_parameter(b.q_p(), q);
+        }
+        live_updates.push((i, (freq, gain, q)));
+    }
+    auto_expand_range(params, max_gain);
 }
 
 /// Starts dragging the selected bands. `fresh` supplies the start values of a band created this
@@ -648,22 +926,25 @@ fn begin_band_drag(
     origin: Pos2,
     fresh: Option<(usize, f32, f32, f32)>,
 ) {
+    let layer = st.edit_layer;
     let starts: Vec<_> = st
+        .active()
         .selection()
         .into_iter()
         .map(|i| match fresh {
             Some(f) if f.0 == i => f,
-            _ => band_values(params, st, i),
+            _ => {
+                let (f, g, q) = values(params, st, i);
+                (i, f, g, q)
+            }
         })
         .collect();
-    for &(i, ..) in &starts {
-        let b = &params.bands[i];
-        setter.begin_set_parameter(&b.freq);
-        setter.begin_set_parameter(&b.gain);
-        setter.begin_set_parameter(&b.q);
+    match layer {
+        EditLayer::Main => begin_drag_in(setter, &params.bands, &starts),
+        EditLayer::Spectral => begin_drag_in(setter, &params.spectral.bands, &starts),
     }
     st.drag = Some(Drag {
-        kind: DragKind::Bands,
+        kind: DragKind::Bands(layer),
         origin,
         current: origin,
         starts,
@@ -691,28 +972,88 @@ fn create_at(
     } else {
         0.0
     };
-    let (gain, dyn_range) = match (dynamic && shape.shape().supports_dynamics(), db.abs() > 0.5) {
-        (true, true) => (0.0, db),
-        (true, false) => (0.0, -6.0),
-        (false, _) => (db, 0.0),
-    };
     let freq = (coords.freq(p.x) as f32).clamp(MIN_FREQ, MAX_FREQ);
-    let i = bands::create(
-        setter,
-        params,
-        &mut st.reserved,
-        NewBand {
-            shape,
-            freq,
-            gain,
-            q: 1.0,
-            slope: SlopeParam::S12,
-            dyn_range,
-            placement: Placement::Stereo,
-        },
-    )?;
-    st.select_only(i);
-    Some((i, freq, gain, 1.0))
+    match st.edit_layer {
+        EditLayer::Main => {
+            let (gain, dyn_range) =
+                match (dynamic && shape.shape().supports_dynamics(), db.abs() > 0.5) {
+                    (true, true) => (0.0, db),
+                    (true, false) => (0.0, -6.0),
+                    (false, _) => (db, 0.0),
+                };
+            let i = bands::create(
+                setter,
+                params,
+                &mut st.main.reserved,
+                NewBand {
+                    shape,
+                    freq,
+                    gain,
+                    q: 1.0,
+                    slope: SlopeParam::S12,
+                    dyn_range,
+                    placement: Placement::Stereo,
+                },
+            )?;
+            st.select_only(i);
+            Some((i, freq, gain, 1.0))
+        }
+        EditLayer::Spectral => {
+            let i = bands::create_weight(
+                setter,
+                params,
+                &mut st.weight.reserved,
+                NewBand {
+                    shape,
+                    freq,
+                    gain: db,
+                    q: 1.0,
+                    slope: SlopeParam::S12,
+                    dyn_range: 0.0,
+                    placement: Placement::Stereo,
+                },
+            )?;
+            st.select_only(i);
+            Some((i, freq, db, 1.0))
+        }
+    }
+}
+
+fn select_or_add(layer: &mut LayerState, i: usize, mods: egui::Modifiers) {
+    if !layer.selected[i] {
+        if !(mods.shift || mods.command) {
+            layer.selected = [false; NUM_BANDS];
+        }
+        layer.selected[i] = true;
+    }
+    layer.primary = Some(i);
+}
+
+fn sync_used<B: BandSlot>(bands: &[B; NUM_BANDS], layer: &mut LayerState) {
+    for i in 0..NUM_BANDS {
+        let used = bands[i].used_p().value();
+        if used {
+            layer.reserved[i] = false;
+        } else if layer.prev_used[i] {
+            layer.selected[i] = false;
+        }
+        layer.prev_used[i] = used;
+    }
+    if layer.primary.is_some_and(|i| !layer.selected[i]) {
+        layer.primary = (0..NUM_BANDS).find(|&i| layer.selected[i]);
+    }
+}
+
+fn select_range_in<B: BandSlot>(bands: &[B; NUM_BANDS], layer: &mut LayerState, to: usize) {
+    let order = bands::used_by_freq_in(bands);
+    let from = layer.primary.unwrap_or(to);
+    let a = order.iter().position(|&i| i == from).unwrap_or(0);
+    let b = order.iter().position(|&i| i == to).unwrap_or(0);
+    let (a, b) = (a.min(b), a.max(b));
+    for &i in &order[a..=b] {
+        layer.selected[i] = true;
+    }
+    layer.primary = Some(to);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -734,18 +1075,21 @@ fn handle_input(
     let over_overlay = pointer.is_some_and(|p| st.over_overlay(p));
 
     let idle = st.drag.as_ref().is_none_or(|d| matches!(d.kind, DragKind::Pending(_)));
-    st.hover_band = if idle && !over_overlay {
+    let hover = if idle && !over_overlay {
         pointer
             .filter(|p| coords.rect.contains(*p))
             .and_then(|p| node_at(views, p))
     } else {
         None
     };
+    st.main.hover_band = None;
+    st.weight.hover_band = None;
+    st.active_mut().hover_band = hover;
 
     if matches!(st.drag.as_ref().map(|d| &d.kind), Some(DragKind::SpectralRange { .. }))
         || (idle
             && !over_overlay
-            && st.hover_band.is_none()
+            && hover.is_none()
             && pointer.is_some_and(|p| spectral_range_hit(coords, params, st, p).is_some()))
     {
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
@@ -779,13 +1123,7 @@ fn handle_input(
             // Just a click; the click handlers below deal with it
             st.drag = None;
         } else if latest.is_some_and(|p| p.distance(origin) > DRAG_DEAD_ZONE) {
-            if !st.selected[i] {
-                if !(mods.shift || mods.command) {
-                    st.selected = [false; NUM_BANDS];
-                }
-                st.selected[i] = true;
-            }
-            st.primary = Some(i);
+            select_or_add(st.active_mut(), i, mods);
             begin_band_drag(setter, params, st, origin, None);
         }
     }
@@ -793,20 +1131,26 @@ fn handle_input(
     // Drag start (from the press position, which is what decides what is being dragged)
     let origin = press_origin.or(pointer).unwrap_or(coords.rect.center());
     if response.drag_started() && st.drag.is_none() && !st.over_overlay(origin) {
+        let curve_layer = match st.edit_layer {
+            EditLayer::Main => BandLayer {
+                views,
+                static_cache: &cache.band_static,
+                dyn_cache: Some(&cache.band_dyn),
+            },
+            EditLayer::Spectral => BandLayer {
+                views,
+                static_cache: &cache.weight_static,
+                dyn_cache: None,
+            },
+        };
         if let Some(i) = node_at(views, origin) {
-            if !st.selected[i] {
-                if !(mods.shift || mods.command) {
-                    st.selected = [false; NUM_BANDS];
-                }
-                st.selected[i] = true;
-            }
-            st.primary = Some(i);
+            select_or_add(st.active_mut(), i, mods);
             begin_band_drag(setter, params, st, origin, None);
         } else if sketch_armed {
             let mut points = Vec::new();
             extend_sketch(&mut points, coords, origin);
             st.sketch = Some(points);
-            st.deselect_all();
+            st.active_mut().deselect_all();
             st.drag = Some(Drag {
                 kind: DragKind::Sketch,
                 origin,
@@ -828,8 +1172,16 @@ fn handle_input(
                 starts: Vec::new(),
                 axis_lock: None,
             });
-        } else if near_curve(views, cache, coords, origin) {
-            if let Some(fresh) = create_at(setter, params, st, coords, origin, mods.alt, false) {
+        } else if near_curve(&curve_layer, cache, coords, origin) {
+            if let Some(fresh) = create_at(
+                setter,
+                params,
+                st,
+                coords,
+                origin,
+                st.edit_layer == EditLayer::Main && mods.alt,
+                false,
+            ) {
                 begin_band_drag(setter, params, st, origin, Some(fresh));
                 mutated = true;
             }
@@ -838,7 +1190,7 @@ fn handle_input(
             st.drag = Some(Drag {
                 kind: DragKind::Marquee {
                     additive,
-                    base: st.selected,
+                    base: st.active().selected,
                 },
                 origin,
                 current: origin,
@@ -850,11 +1202,13 @@ fn handle_input(
 
     // Dragging
     let mut live_updates = Vec::new();
+    let mut drag_layer = st.edit_layer;
     if let (Some(drag), Some(p)) = (st.drag.as_mut(), latest) {
         drag.current = p;
         match &drag.kind {
             DragKind::Pending(_) => {}
-            DragKind::Bands => {
+            DragKind::Bands(layer) => {
+                drag_layer = *layer;
                 let fine = if mods.shift { 0.15 } else { 1.0 };
                 let mut delta = (p - drag.origin) * fine;
                 if mods.alt {
@@ -870,25 +1224,31 @@ fn handle_input(
                     drag.axis_lock = None;
                 }
                 let octaves = delta.x as f64 * coords.octaves_per_px();
-                let db = coords.db(coords.rect.center().y + delta.y) ;
-                let mut max_gain = 0.0f32;
-                for &(i, f0, g0, q0) in &drag.starts {
-                    let b = &params.bands[i];
-                    let shape = b.shape();
-                    let freq = ((f0 as f64 * 2f64.powf(octaves)) as f32).clamp(MIN_FREQ, MAX_FREQ);
-                    let (mut gain, mut q) = (g0, q0);
-                    setter.set_parameter(&b.freq, freq);
-                    if shape.has_gain() && !mods.command {
-                        gain = (g0 + db).clamp(-MAX_GAIN, MAX_GAIN);
-                        setter.set_parameter(&b.gain, gain);
-                        max_gain = max_gain.max(gain.abs());
-                    } else if shape.has_q(b.slope.value().db()) {
-                        q = (q0 * 2f32.powf(-delta.y / 80.0)).clamp(0.025, 40.0);
-                        setter.set_parameter(&b.q, q);
-                    }
-                    live_updates.push((i, (freq, gain, q)));
+                let db = coords.db(coords.rect.center().y + delta.y);
+                match layer {
+                    EditLayer::Main => apply_drag_in(
+                        setter,
+                        params,
+                        &params.bands,
+                        &drag.starts,
+                        octaves,
+                        db,
+                        delta.y,
+                        mods.command,
+                        &mut live_updates,
+                    ),
+                    EditLayer::Spectral => apply_drag_in(
+                        setter,
+                        params,
+                        &params.spectral.bands,
+                        &drag.starts,
+                        octaves,
+                        db,
+                        delta.y,
+                        mods.command,
+                        &mut live_updates,
+                    ),
                 }
-                auto_expand_range(params, max_gain);
                 mutated = true;
             }
             DragKind::SpectralRange { high } => {
@@ -910,8 +1270,9 @@ fn handle_input(
                         sel[v.index] = true;
                     }
                 }
-                st.selected = sel;
-                st.primary = st
+                let active = st.active_mut();
+                active.selected = sel;
+                active.primary = active
                     .primary
                     .filter(|&i| sel[i])
                     .or_else(|| (0..NUM_BANDS).find(|&i| sel[i]));
@@ -926,26 +1287,30 @@ fn handle_input(
     }
 
     for (i, v) in live_updates {
-        set_live(st, i, v);
+        let dst = match drag_layer {
+            EditLayer::Main => &mut st.main,
+            EditLayer::Spectral => &mut st.weight,
+        };
+        set_live(dst, i, v);
     }
 
     // Band drags can start before egui counts them as drags, so end them on the release itself
     let band_or_range_drag = matches!(
         st.drag,
         Some(Drag {
-            kind: DragKind::Bands | DragKind::SpectralRange { .. },
+            kind: DragKind::Bands(_) | DragKind::SpectralRange { .. },
             ..
         })
     );
-    if response.drag_stopped() || (released && band_or_range_drag) {
+    if (response.drag_stopped() || (released && band_or_range_drag))
+        && !matches!(st.drag.as_ref().map(|d| &d.kind), Some(DragKind::Scale { .. }))
+    {
         if let Some(drag) = st.drag.take() {
             match drag.kind {
-                DragKind::Bands => {
-                    for &(i, ..) in &drag.starts {
-                        let b = &params.bands[i];
-                        setter.end_set_parameter(&b.freq);
-                        setter.end_set_parameter(&b.gain);
-                        setter.end_set_parameter(&b.q);
+                DragKind::Bands(layer) => {
+                    match layer {
+                        EditLayer::Main => end_drag_in(setter, &params.bands, &drag.starts),
+                        EditLayer::Spectral => end_drag_in(setter, &params.spectral.bands, &drag.starts),
                     }
                     mutated = true;
                 }
@@ -960,8 +1325,8 @@ fn handle_input(
                 DragKind::Sketch => {
                     if let Some(points) = st.sketch.take() {
                         let designs = interpret_sketch(&points, &sketch_view(coords));
-                        let created = bands::create_many(setter, params, &mut st.reserved, &designs);
-                        st.select_many(&created);
+                        let created = bands::create_many(setter, params, &mut st.main.reserved, &designs);
+                        st.main.select_many(&created);
                         mutated = true;
                     }
                 }
@@ -974,39 +1339,35 @@ fn handle_input(
     if response.clicked() && !over_overlay {
         if let Some(p) = response.interact_pointer_pos() {
             match node_at(views, p) {
-                Some(i) => {
-                    let b = &params.bands[i];
-                    if mods.alt && mods.command {
-                        let next = (b.shape.value().to_index() + 1) % ShapeParam::ALL.len();
-                        set_param(setter, &b.shape, ShapeParam::ALL[next]);
-                        mutated = true;
-                    } else if mods.alt && mods.shift {
-                        let next = (b.slope.value().to_index() + 1) % SlopeParam::ALL.len();
-                        set_param(setter, &b.slope, SlopeParam::ALL[next]);
-                        mutated = true;
-                    } else if mods.alt {
-                        set_param(setter, &b.enabled, !b.enabled.value());
-                        mutated = true;
-                    } else if mods.command {
-                        st.selected[i] = !st.selected[i];
-                        st.primary = if st.selected[i] {
-                            Some(i)
-                        } else {
-                            (0..NUM_BANDS).find(|&j| st.selected[j])
-                        };
-                    } else if mods.shift {
-                        select_range(params, st, i);
-                    } else {
-                        st.select_only(i);
+                Some(i) => match st.edit_layer {
+                    EditLayer::Main => {
+                        if click_band_in(setter, &params.bands, &mut st.main, i, mods) {
+                            mutated = true;
+                        }
                     }
-                }
+                    EditLayer::Spectral => {
+                        if click_band_in(setter, &params.spectral.bands, &mut st.weight, i, mods) {
+                            mutated = true;
+                        }
+                    }
+                },
                 None => {
                     if mods.command {
-                        if create_at(setter, params, st, coords, p, mods.alt, true).is_some() {
+                        if create_at(
+                            setter,
+                            params,
+                            st,
+                            coords,
+                            p,
+                            st.edit_layer == EditLayer::Main && mods.alt,
+                            true,
+                        )
+                        .is_some()
+                        {
                             mutated = true;
                         }
                     } else {
-                        st.deselect_all();
+                        st.active_mut().deselect_all();
                     }
                 }
             }
@@ -1017,17 +1378,28 @@ fn handle_input(
         if let Some(p) = response.interact_pointer_pos() {
             match node_at(views, p) {
                 Some(i) => {
-                    let b = &params.bands[i];
+                    let (f, g, q) = values(params, st, i);
                     st.value_entry = Some(ValueEntry {
+                        layer: st.edit_layer,
                         band: i,
-                        freq: units::format_freq(b.freq.value() as f64),
-                        gain: format!("{:.2}", b.gain.value()),
-                        q: format!("{:.3}", b.q.value()),
+                        freq: units::format_freq(f as f64),
+                        gain: format!("{g:.2}"),
+                        q: format!("{q:.3}"),
                         pos: p + vec2(14.0, -20.0),
                     });
                 }
                 None => {
-                    if create_at(setter, params, st, coords, p, mods.alt, true).is_some() {
+                    if create_at(
+                        setter,
+                        params,
+                        st,
+                        coords,
+                        p,
+                        st.edit_layer == EditLayer::Main && mods.alt,
+                        true,
+                    )
+                    .is_some()
+                    {
                         mutated = true;
                     }
                 }
@@ -1039,7 +1411,7 @@ fn handle_input(
     if response.secondary_clicked() {
         st.context_band = response.interact_pointer_pos().and_then(|p| node_at(views, p));
         if let Some(i) = st.context_band {
-            if !st.selected[i] {
+            if !st.active().selected[i] {
                 st.select_only(i);
             }
         }
@@ -1050,10 +1422,10 @@ fn handle_input(
     let scroll = ui.input(|i| i.smooth_scroll_delta);
     let scroll = scroll.x + scroll.y;
     if scroll.abs() > 0.0 && response.hovered() && !over_overlay {
-        let targets: Vec<usize> = match st.hover_band {
-            Some(h) if st.selected[h] => st.selection(),
+        let targets: Vec<usize> = match hover {
+            Some(h) if st.active().selected[h] => st.active().selection(),
             Some(h) => vec![h],
-            None => st.selection(),
+            None => st.active().selection(),
         };
         let fine = if mods.shift { 0.2 } else { 1.0 };
         for i in targets {
@@ -1072,50 +1444,68 @@ fn handle_input(
             )
         });
         if delete {
-            for i in st.selection() {
-                bands::delete(setter, params, i);
+            let sel = st.active().selection();
+            for i in sel {
+                match st.edit_layer {
+                    EditLayer::Main => bands::delete(setter, params, i),
+                    EditLayer::Spectral => bands::delete_in(setter, &params.spectral.bands, i),
+                }
                 mutated = true;
             }
-            st.deselect_all();
+            st.active_mut().deselect_all();
         }
         if select_all {
+            let active = st.active_mut();
             for v in views {
-                st.selected[v.index] = true;
+                active.selected[v.index] = true;
             }
-            st.primary = st.primary.or(views.first().map(|v| v.index));
+            active.primary = active.primary.or(views.first().map(|v| v.index));
         }
         if escape {
-            st.deselect_all();
+            st.active_mut().deselect_all();
         }
     }
 
-    // Track bands that appeared or disappeared since the last frame. New bands take a frame or
-    // two to report `used`, so only deselect bands that were used before and no longer are.
-    for i in 0..NUM_BANDS {
-        let used = params.bands[i].used.value();
-        if used {
-            st.reserved[i] = false;
-        } else if st.prev_used[i] {
-            st.selected[i] = false;
-        }
-        st.prev_used[i] = used;
-    }
-    if st.primary.is_some_and(|i| !st.selected[i]) {
-        st.primary = (0..NUM_BANDS).find(|&i| st.selected[i]);
-    }
+    // Track bands that appeared or disappeared since the last frame.
+    sync_used(&params.bands, &mut st.main);
+    sync_used(&params.spectral.bands, &mut st.weight);
     mutated
 }
 
-fn select_range(params: &EqParams, st: &mut UiState, to: usize) {
-    let order = bands::used_by_freq(params);
-    let from = st.primary.unwrap_or(to);
-    let a = order.iter().position(|&i| i == from).unwrap_or(0);
-    let b = order.iter().position(|&i| i == to).unwrap_or(0);
-    let (a, b) = (a.min(b), a.max(b));
-    for &i in &order[a..=b] {
-        st.selected[i] = true;
+fn click_band_in<B: BandSlot>(
+    setter: &ParamSetter,
+    bands: &[B; NUM_BANDS],
+    layer: &mut LayerState,
+    i: usize,
+    mods: egui::Modifiers,
+) -> bool {
+    let b = &bands[i];
+    if mods.alt && mods.command {
+        let next = (b.shape_p().value().to_index() + 1) % ShapeParam::ALL.len();
+        set_param(setter, b.shape_p(), ShapeParam::ALL[next]);
+        true
+    } else if mods.alt && mods.shift {
+        let next = (b.slope_p().value().to_index() + 1) % SlopeParam::ALL.len();
+        set_param(setter, b.slope_p(), SlopeParam::ALL[next]);
+        true
+    } else if mods.alt {
+        set_param(setter, b.enabled_p(), !b.enabled_p().value());
+        true
+    } else if mods.command {
+        layer.selected[i] = !layer.selected[i];
+        layer.primary = if layer.selected[i] {
+            Some(i)
+        } else {
+            (0..NUM_BANDS).find(|&j| layer.selected[j])
+        };
+        false
+    } else if mods.shift {
+        select_range_in(bands, layer, i);
+        false
+    } else {
+        layer.select_only(i);
+        false
     }
-    st.primary = Some(to);
 }
 
 fn auto_expand_range(params: &EqParams, gain: f32) {
@@ -1129,6 +1519,44 @@ fn auto_expand_range(params: &EqParams, gain: f32) {
     }
 }
 
+fn wheel_common<B: BandSlot>(
+    ui: &Ui,
+    setter: &ParamSetter,
+    params: &EqParams,
+    bands: &[B; NUM_BANDS],
+    layer: &mut LayerState,
+    layer_id: u8,
+    i: usize,
+    scroll: f32,
+    mods: egui::Modifiers,
+) {
+    let b = &bands[i];
+    let shape = b.shape_p().value().shape();
+    let step_id = egui::Id::unique(("wheel_slope", layer_id, i));
+    let (freq, gain, q) = values_in(bands, layer, i);
+
+    if mods.command && shape.has_gain() {
+        let gain = (gain + scroll * 0.02).clamp(-MAX_GAIN, MAX_GAIN);
+        set_param(setter, b.gain_p(), gain);
+        set_live(layer, i, (freq, gain, q));
+        auto_expand_range(params, gain.abs());
+    } else if matches!(shape, Shape::LowCut | Shape::HighCut) {
+        let acc: f32 = ui.data(|d| d.get_temp(step_id).unwrap_or(0.0)) + scroll;
+        let steps = (acc / 40.0).trunc() as i32;
+        let rest = acc - steps as f32 * 40.0;
+        ui.data_mut(|d| d.insert_temp(step_id, rest));
+        if steps != 0 {
+            let idx = (b.slope_p().value().to_index() as i32 + steps)
+                .clamp(0, SlopeParam::ALL.len() as i32 - 1);
+            set_param(setter, b.slope_p(), SlopeParam::ALL[idx as usize]);
+        }
+    } else if shape.has_q(b.slope_p().value().db()) {
+        let q = (q * 2f32.powf(scroll * 0.004)).clamp(0.025, 40.0);
+        set_param(setter, b.q_p(), q);
+        set_live(layer, i, (freq, gain, q));
+    }
+}
+
 fn wheel_band(
     ui: &Ui,
     setter: &ParamSetter,
@@ -1138,50 +1566,69 @@ fn wheel_band(
     scroll: f32,
     mods: egui::Modifiers,
 ) {
-    let b = &params.bands[i];
-    let shape = b.shape();
-    let step_id = egui::Id::unique(("wheel_slope", i));
-    let (freq, gain, q) = values(params, st, i);
-
-    if mods.alt && mods.command && shape.supports_dynamics() {
-        // Trade gain for dynamic range
-        let d = scroll * 0.02;
-        set_param(setter, &b.gain, (b.gain.value() - d).clamp(-MAX_GAIN, MAX_GAIN));
-        set_param(setter, &b.dyn_range, (b.dyn_range.value() + d).clamp(-MAX_GAIN, MAX_GAIN));
-    } else if mods.alt && shape.supports_dynamics() {
-        set_param(
-            setter,
-            &b.dyn_range,
-            (b.dyn_range.value() + scroll * 0.02).clamp(-MAX_GAIN, MAX_GAIN),
-        );
-    } else if mods.command && shape.has_gain() {
-        let gain = (gain + scroll * 0.02).clamp(-MAX_GAIN, MAX_GAIN);
-        set_param(setter, &b.gain, gain);
-        set_live(st, i, (freq, gain, q));
-        auto_expand_range(params, gain.abs());
-    } else if matches!(shape, Shape::LowCut | Shape::HighCut) {
-        // Step through the slopes
-        let acc: f32 = ui.data(|d| d.get_temp(step_id).unwrap_or(0.0)) + scroll;
-        let steps = (acc / 40.0).trunc() as i32;
-        let rest = acc - steps as f32 * 40.0;
-        ui.data_mut(|d| d.insert_temp(step_id, rest));
-        if steps != 0 {
-            let idx = (b.slope.value().to_index() as i32 + steps)
-                .clamp(0, SlopeParam::ALL.len() as i32 - 1);
-            set_param(setter, &b.slope, SlopeParam::ALL[idx as usize]);
+    if st.edit_layer == EditLayer::Main {
+        let b = &params.bands[i];
+        let shape = b.shape();
+        if mods.alt && mods.command && shape.supports_dynamics() {
+            let d = scroll * 0.02;
+            set_param(setter, &b.gain, (b.gain.value() - d).clamp(-MAX_GAIN, MAX_GAIN));
+            set_param(setter, &b.dyn_range, (b.dyn_range.value() + d).clamp(-MAX_GAIN, MAX_GAIN));
+            return;
+        } else if mods.alt && shape.supports_dynamics() {
+            set_param(
+                setter,
+                &b.dyn_range,
+                (b.dyn_range.value() + scroll * 0.02).clamp(-MAX_GAIN, MAX_GAIN),
+            );
+            return;
         }
-    } else if shape.has_q(b.slope.value().db()) {
-        let q = (q * 2f32.powf(scroll * 0.004)).clamp(0.025, 40.0);
-        set_param(setter, &b.q, q);
-        set_live(st, i, (freq, gain, q));
+        wheel_common(ui, setter, params, &params.bands, &mut st.main, 0, i, scroll, mods);
+    } else {
+        wheel_common(ui, setter, params, &params.spectral.bands, &mut st.weight, 1, i, scroll, mods);
     }
 }
 
-fn handle_scale(st: &mut UiState, coords: &Coords, response: &Response) {
+/// Computes zoomed/panned `(fmin, fmax)` for a scale drag, working in `f64` with guaranteed `min <= max` bounds.
+fn scale_range(fmin: f64, fmax: f64, anchor: f64, d: egui::Vec2, width: f32) -> (f64, f64) {
+    let min_f = MIN_FREQ as f64;
+    let max_f = MAX_FREQ as f64;
+    let min_lo = min_f.log2();
+    let max_hi = max_f.log2();
+    let full_span = (max_hi - min_lo).max(1.0);
+
+    let fmin = fmin.clamp(min_f, max_f);
+    let fmax = fmax.clamp(fmin, max_f);
+    let base_span = (fmax / fmin).log2();
+    if !base_span.is_finite()
+        || base_span <= 0.0
+        || !anchor.is_finite()
+        || anchor <= 0.0
+        || !d.x.is_finite()
+        || !d.y.is_finite()
+    {
+        return (min_f, max_f);
+    }
+
+    // Vertical drag zooms around the anchor, horizontal drag pans.
+    let zoom = 2f64.powf((d.y as f64 / 80.0).clamp(-16.0, 16.0));
+    let span = (base_span * zoom).clamp(1.0_f64.min(full_span), full_span);
+    let anchor = anchor.clamp(fmin, fmax);
+    let t = (anchor / fmin).log2() / base_span;
+    let pan = -(d.x as f64) / (width as f64).max(1.0) * span;
+    let max_lo = (max_hi - span).max(min_lo);
+    let lo = (anchor.log2() - t * span + pan).clamp(min_lo, max_lo);
+    let hi = (lo + span).clamp(lo, max_hi);
+    let new_min = 2f64.powf(lo).clamp(min_f, max_f);
+    let new_max = 2f64.powf(hi).clamp(new_min, max_f);
+    (new_min, new_max)
+}
+
+fn handle_scale(st: &mut UiState, coords: &Coords, response: &Response) -> bool {
+    let mut changed = false;
     if response.double_clicked() {
         st.fmin = MIN_FREQ as f64;
         st.fmax = MAX_FREQ as f64;
-        return;
+        return true;
     }
     if response.drag_started() {
         if let Some(p) = response.interact_pointer_pos() {
@@ -1200,22 +1647,57 @@ fn handle_scale(st: &mut UiState, coords: &Coords, response: &Response) {
     }
     if let (Some(drag), Some(p)) = (st.drag.as_mut(), response.interact_pointer_pos()) {
         if let DragKind::Scale { fmin, fmax, anchor } = drag.kind {
-            let d = p - drag.origin;
-            // Vertical drag zooms around the anchor, horizontal drag pans
-            let zoom = 2f64.powf(d.y as f64 / 80.0);
-            let span = ((fmax / fmin).log2() * zoom).clamp(1.0, (MAX_FREQ / MIN_FREQ).log2() as f64);
-            let t = (anchor / fmin).log2() / (fmax / fmin).log2();
-            let pan = -(d.x as f64) / coords.rect.width() as f64 * span;
-            let mut lo = anchor.log2() - t * span + pan;
-            let max_lo = (MAX_FREQ as f64).log2() - span;
-            lo = lo.clamp((MIN_FREQ as f64).log2(), max_lo);
-            st.fmin = 2f64.powf(lo);
-            st.fmax = 2f64.powf(lo + span);
+            drag.current = p;
+            let (new_min, new_max) =
+                scale_range(fmin, fmax, anchor, p - drag.origin, coords.rect.width());
+            changed = (new_min - st.fmin).abs() > 1e-9 || (new_max - st.fmax).abs() > 1e-9;
+            st.fmin = new_min;
+            st.fmax = new_max;
         }
     }
-    if response.drag_stopped() {
+    if (response.drag_stopped() || response.ctx.input(|i| !i.pointer.primary_down()))
+        && matches!(st.drag.as_ref().map(|d| &d.kind), Some(DragKind::Scale { .. }))
+    {
         st.drag = None;
     }
+    changed
+}
+
+fn context_menu_common<B: BandSlot>(
+    ui: &mut Ui,
+    setter: &ParamSetter,
+    bands: &[B; NUM_BANDS],
+    targets: &[usize],
+    i: usize,
+    title: &str,
+) {
+    let b = &bands[i];
+    ui.label(egui::RichText::new(title).strong());
+    ui.separator();
+    ui.menu_button("Shape", |ui| {
+        for s in ShapeParam::ALL {
+            if ui.selectable_label(b.shape_p().value() == s, s.name()).clicked() {
+                for &t in targets {
+                    set_param(setter, bands[t].shape_p(), s);
+                }
+                ui.close();
+            }
+        }
+    });
+    ui.menu_button("Slope", |ui| {
+        let min_slope = b.shape_p().value().shape().min_slope();
+        for s in SlopeParam::ALL {
+            if s.db() < min_slope {
+                continue;
+            }
+            if ui.selectable_label(b.slope_p().value() == s, s.name()).clicked() {
+                for &t in targets {
+                    set_param(setter, bands[t].slope_p(), s);
+                }
+                ui.close();
+            }
+        }
+    });
 }
 
 fn context_menu(
@@ -1226,61 +1708,124 @@ fn context_menu(
     stereo: bool,
 ) {
     let Some(i) = st.context_band else {
-        if ui.button("Select all bands").clicked() {
-            for j in 0..NUM_BANDS {
-                st.selected[j] = params.bands[j].used.value();
-            }
-            st.primary = (0..NUM_BANDS).find(|&j| st.selected[j]);
-            ui.close();
-        }
-        if ui.button("Delete all bands").clicked() {
-            for j in 0..NUM_BANDS {
-                if params.bands[j].used.value() {
-                    bands::delete(setter, params, j);
+        match st.edit_layer {
+            EditLayer::Main => {
+                if ui.button("Select all bands").clicked() {
+                    for j in 0..NUM_BANDS {
+                        st.main.selected[j] = params.bands[j].used.value();
+                    }
+                    st.main.primary = (0..NUM_BANDS).find(|&j| st.main.selected[j]);
+                    ui.close();
+                }
+                if ui.button("Delete all bands").clicked() {
+                    bands::clear_all_in(setter, &params.bands);
+                    st.main.deselect_all();
+                    ui.close();
+                }
+                if ui.button("Reset zoom").clicked() {
+                    st.fmin = MIN_FREQ as f64;
+                    st.fmax = MAX_FREQ as f64;
+                    ui.close();
+                }
+                ui.separator();
+                if let Ok(mut d) = params.display.write() {
+                    ui.checkbox(&mut d.auto_sketch, "Auto EQ Sketch (when there are no bands)");
                 }
             }
-            st.deselect_all();
-            ui.close();
-        }
-        if ui.button("Reset zoom").clicked() {
-            st.fmin = MIN_FREQ as f64;
-            st.fmax = MAX_FREQ as f64;
-            ui.close();
-        }
-        ui.separator();
-        if let Ok(mut d) = params.display.write() {
-            ui.checkbox(&mut d.auto_sketch, "Auto EQ Sketch (when there are no bands)");
+            EditLayer::Spectral => {
+                if ui.button("Select all weighting bands").clicked() {
+                    for j in 0..NUM_BANDS {
+                        st.weight.selected[j] = params.spectral.bands[j].used.value();
+                    }
+                    st.weight.primary = (0..NUM_BANDS).find(|&j| st.weight.selected[j]);
+                    ui.close();
+                }
+                if ui.button("Copy Main EQ to Spectral Weighting").clicked() {
+                    bands::copy_main_to_weight(setter, params);
+                    st.weight.deselect_all();
+                    ui.close();
+                }
+                if ui.button("Clear Spectral Weighting EQ").clicked() {
+                    bands::clear_all_in(setter, &params.spectral.bands);
+                    st.weight.deselect_all();
+                    ui.close();
+                }
+                if ui.button("Reset zoom").clicked() {
+                    st.fmin = MIN_FREQ as f64;
+                    st.fmax = MAX_FREQ as f64;
+                    ui.close();
+                }
+                ui.separator();
+                if ui.button("Back to Main EQ").clicked() {
+                    st.edit_layer = EditLayer::Main;
+                    ui.close();
+                }
+            }
         }
         return;
     };
 
-    let targets = st.selection();
+    if st.edit_layer == EditLayer::Spectral {
+        let targets = st.weight.selection();
+        let b = &params.spectral.bands[i];
+        context_menu_common(
+            ui,
+            setter,
+            &params.spectral.bands,
+            &targets,
+            i,
+            &format!("Spectral Weight {}", i + 1),
+        );
+        if stereo {
+            ui.menu_button("Channel Placement", |ui| {
+                for p in WeightPlacement::ALL {
+                    if ui.selectable_label(b.placement.value() == p, p.name()).clicked() {
+                        for &t in &targets {
+                            set_param(setter, &params.spectral.bands[t].placement, p);
+                        }
+                        ui.close();
+                    }
+                }
+            });
+        }
+        ui.separator();
+        let enabled = b.enabled.value();
+        if ui.button(if enabled { "Disable" } else { "Enable" }).clicked() {
+            for &t in &targets {
+                set_param(setter, &params.spectral.bands[t].enabled, !enabled);
+            }
+            ui.close();
+        }
+        if stereo && ui.button("Split (L/R or M/S)").clicked() {
+            for &t in &targets {
+                bands::split_weight(setter, params, &mut st.weight.reserved, t);
+            }
+            ui.close();
+        }
+        if ui.button("Reset Placement").clicked() {
+            for &t in &targets {
+                set_param(
+                    setter,
+                    &params.spectral.bands[t].placement,
+                    WeightPlacement::Stereo,
+                );
+            }
+            ui.close();
+        }
+        ui.separator();
+        if ui.button("Delete").clicked() {
+            for &t in &targets {
+                bands::delete_in(setter, &params.spectral.bands, t);
+            }
+            st.weight.deselect_all();
+            ui.close();
+        }
+        return;
+    }
+
+    let targets = st.main.selection();
     let b = &params.bands[i];
-    ui.label(egui::RichText::new(format!("Band {}", i + 1)).strong());
-    ui.separator();
-    ui.menu_button("Shape", |ui| {
-        for s in ShapeParam::ALL {
-            if ui.selectable_label(b.shape.value() == s, s.name()).clicked() {
-                for &t in &targets {
-                    set_param(setter, &params.bands[t].shape, s);
-                }
-                ui.close();
-            }
-        }
-    });
-    ui.menu_button("Slope", |ui| {
-        for s in SlopeParam::ALL {
-            if s.db() < b.shape().min_slope() {
-                continue;
-            }
-            if ui.selectable_label(b.slope.value() == s, s.name()).clicked() {
-                for &t in &targets {
-                    set_param(setter, &params.bands[t].slope, s);
-                }
-                ui.close();
-            }
-        }
-    });
+    context_menu_common(ui, setter, &params.bands, &targets, i, &format!("Band {}", i + 1));
     if stereo {
         ui.menu_button("Stereo Placement", |ui| {
             for p in Placement::ALL {
@@ -1321,7 +1866,7 @@ fn context_menu(
     }
     if stereo && ui.button("Split (L/R or M/S)").clicked() {
         for &t in &targets {
-            bands::split(setter, params, &mut st.reserved, t);
+            bands::split(setter, params, &mut st.main.reserved, t);
         }
         ui.close();
     }
@@ -1336,7 +1881,7 @@ fn context_menu(
         for &t in &targets {
             bands::delete(setter, params, t);
         }
-        st.deselect_all();
+        st.main.deselect_all();
         ui.close();
     }
 }
@@ -1531,7 +2076,9 @@ fn draw_spectral_curve(
         let dragging_lo = matches!(st.drag, Some(Drag { kind: DragKind::SpectralRange { high: false }, .. }));
         let dragging_hi = matches!(st.drag, Some(Drag { kind: DragKind::SpectralRange { high: true }, .. }));
         let draw_handle = |freq: f32, tag: &str, active: bool| {
-            let x = c.x(freq as f64).clamp(c.rect.left() + 1.0, c.rect.right() - 1.0);
+            let x_min = (c.rect.left() + 1.0).min(c.rect.center().x);
+            let x_max = (c.rect.right() - 1.0).max(c.rect.center().x);
+            let x = c.x(freq as f64).clamp(x_min, x_max);
             let alpha = if active { 0.85 } else { 0.48 };
             let stroke = Stroke::new(if active { 1.6 } else { 1.0 }, with_alpha(SPECTRAL_COLOR, alpha));
             painter.extend(EShape::dashed_line(
@@ -1545,7 +2092,9 @@ fn draw_spectral_curve(
             } else {
                 tag.to_string()
             };
-            let pill_x = x.clamp(c.rect.left() + 18.0, c.rect.right() - 18.0);
+            let pill_min = (c.rect.left() + 18.0).min(c.rect.center().x);
+            let pill_max = (c.rect.right() - 18.0).max(c.rect.center().x);
+            let pill_x = x.clamp(pill_min, pill_max);
             let pill = Rect::from_center_size(pos2(pill_x, c.rect.top() + 10.0), vec2(if active { 64.0 } else { 24.0 }, 14.0));
             painter.rect_filled(pill, CornerRadius::same(3), with_alpha(theme::PANEL, 0.88));
             painter.rect_stroke(pill, CornerRadius::same(3), Stroke::new(1.0, with_alpha(SPECTRAL_COLOR, alpha)), StrokeKind::Inside);
@@ -1621,20 +2170,31 @@ fn gradient_mesh(xs: &[f32], curve: impl Fn(usize) -> f32, rect: Rect, zero: f32
     mesh
 }
 
-fn draw_bands(painter: &egui::Painter, c: &Coords, cache: &DisplayCache, st: &UiState) {
+fn draw_bands(
+    painter: &egui::Painter,
+    c: &Coords,
+    xs: &[f32],
+    layer: &BandLayer<'_>,
+    layer_st: &LayerState,
+) {
     let zero = c.y(0.0);
-    let xs = &cache.xs;
-    let active: Vec<&BandView> = cache.views.iter().filter(|v| v.enabled && v.route != Route::Off).collect();
-    let any_highlight = active.iter().any(|v| st.selected[v.index] || st.hover_band == Some(v.index));
+    let active: Vec<&BandView> = layer
+        .views
+        .iter()
+        .filter(|v| v.enabled && v.route != Route::Off)
+        .collect();
+    let any_highlight = active
+        .iter()
+        .any(|v| layer_st.selected[v.index] || layer_st.hover_band == Some(v.index));
     // Fills first so every band's outline stays visible on top of the others' glow.
     for v in &active {
-        let highlighted = st.selected[v.index] || st.hover_band == Some(v.index);
+        let highlighted = layer_st.selected[v.index] || layer_st.hover_band == Some(v.index);
         let (edge, base) = match (highlighted, any_highlight) {
             (true, _) => (0.62, 0.14),
             (false, false) => (0.42, 0.06),
             (false, true) => (0.28, 0.04),
         };
-        let db = v.static_db(cache);
+        let db = v.static_db(layer.static_cache);
         painter.add(gradient_mesh(
             xs,
             |k| c.y(db[k]),
@@ -1644,11 +2204,11 @@ fn draw_bands(painter: &egui::Painter, c: &Coords, cache: &DisplayCache, st: &Ui
             with_alpha(v.color, edge),
             with_alpha(v.color, base),
         ));
-        if let Some(dyn_db) = v.dyn_db(cache) {
+        if let Some(dyn_db) = v.dyn_db(layer.dyn_cache) {
             painter.add(fill_mesh(xs, |k| c.y(dyn_db[k]), |k| c.y(db[k]), with_alpha(v.color, 0.45)));
         }
         // The side copy of an M/S Blend band: a fainter glow of the same color
-        if let Some(side) = v.side_effective_db(cache) {
+        if let Some(side) = v.side_effective_db(layer) {
             painter.add(gradient_mesh(
                 xs,
                 |k| c.y(side[k]),
@@ -1661,45 +2221,53 @@ fn draw_bands(painter: &egui::Painter, c: &Coords, cache: &DisplayCache, st: &Ui
         }
     }
     for v in &active {
-        let highlighted = st.selected[v.index] || st.hover_band == Some(v.index);
-        let pts: Vec<Pos2> = xs.iter().zip(v.static_db(cache)).map(|(&x, &d)| pos2(x, c.y(d))).collect();
+        let highlighted = layer_st.selected[v.index] || layer_st.hover_band == Some(v.index);
+        let pts: Vec<Pos2> = xs
+            .iter()
+            .zip(v.static_db(layer.static_cache))
+            .map(|(&x, &d)| pos2(x, c.y(d)))
+            .collect();
         let (width, alpha) = if highlighted { (1.8, 1.0) } else { (1.4, 0.8) };
         painter.add(EShape::line(pts, Stroke::new(width, with_alpha(v.color, alpha))));
-        if let Some(side) = v.side_effective_db(cache) {
+        if let Some(side) = v.side_effective_db(layer) {
             let pts: Vec<Pos2> = xs.iter().zip(side).map(|(&x, &d)| pos2(x, c.y(d))).collect();
             painter.extend(EShape::dashed_line(&pts, Stroke::new(width, with_alpha(v.color, alpha)), 5.0, 4.0));
         }
     }
 }
 
-fn draw_results(painter: &egui::Painter, c: &Coords, cache: &mut DisplayCache) {
-    let n = cache.xs.len();
-    cache.stereo_total.resize(n, 0.0);
-    for k in 0..n {
-        cache.stereo_total[k] = stereo_total(&cache.views, cache, k);
-    }
+fn draw_results(
+    painter: &egui::Painter,
+    c: &Coords,
+    layer: &BandLayer<'_>,
+    xs: &[f32],
+    accent: Color32,
+    total_out: &mut Vec<f32>,
+) {
+    let n = xs.len();
+    compute_stereo_total(layer, n, total_out);
 
     for route in [Route::Ch0, Route::Ch1, Route::Mid, Route::Side] {
-        let members: Vec<&[f32]> = cache
+        let members: Vec<&[f32]> = layer
             .views
             .iter()
             .filter(|v| v.enabled)
-            .filter_map(|v| v.contribution(route, cache))
+            .filter_map(|v| v.contribution(route, layer))
             .collect();
         if members.is_empty() {
             continue;
         }
         let pts: Vec<Pos2> = (0..n)
             .map(|k| {
-                let db = cache.stereo_total[k] + members.iter().map(|m| m[k]).sum::<f32>();
-                pos2(cache.xs[k], c.y(db))
+                let db = total_out[k] + members.iter().map(|m| m[k]).sum::<f32>();
+                pos2(xs[k], c.y(db))
             })
             .collect();
         painter.add(EShape::line(pts, Stroke::new(1.7, route_color(route))));
     }
 
-    let pts: Vec<Pos2> = (0..n).map(|k| pos2(cache.xs[k], c.y(cache.stereo_total[k]))).collect();
-    painter.add(EShape::line(pts, Stroke::new(2.2, theme::ACCENT)));
+    let pts: Vec<Pos2> = (0..n).map(|k| pos2(xs[k], c.y(total_out[k]))).collect();
+    painter.add(EShape::line(pts, Stroke::new(2.2, accent)));
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1714,10 +2282,14 @@ fn draw_preview(
     sr: f64,
 ) {
     let Some(p) = response.hover_pos() else { return };
-    if st.drag.is_some() || st.hover_band.is_some() || st.over_overlay(p) {
+    if st.drag.is_some() || st.active().hover_band.is_some() || st.over_overlay(p) {
         return;
     }
-    if bands::first_free(params, &st.reserved).is_none() || ui.input(|i| i.pointer.any_down()) {
+    let has_free = match st.edit_layer {
+        EditLayer::Main => bands::first_free_in(&params.bands, &st.main.reserved).is_some(),
+        EditLayer::Spectral => bands::first_free_in(&params.spectral.bands, &st.weight.reserved).is_some(),
+    };
+    if !has_free || ui.input(|i| i.pointer.any_down()) {
         return;
     }
     let shape = bands::shape_for_position(
@@ -1733,8 +2305,12 @@ fn draw_preview(
     };
     bands::response_db(&design, sr, &cache.freqs, &mut cache.preview_db);
     let pts: Vec<Pos2> = cache.xs.iter().zip(&cache.preview_db).map(|(&x, &d)| pos2(x, c.y(d))).collect();
-    let color = with_alpha(theme::TEXT, 0.35);
-    if st.selection().is_empty() {
+    let preview_color = match st.edit_layer {
+        EditLayer::Main => theme::TEXT,
+        EditLayer::Spectral => SPECTRAL_COLOR,
+    };
+    let color = with_alpha(preview_color, 0.35);
+    if st.active().selection().is_empty() {
         painter.add(EShape::line(pts, Stroke::new(1.0, color)));
     } else {
         painter.add(EShape::dashed_line(&pts, Stroke::new(1.0, color), 4.0, 4.0));
@@ -1744,24 +2320,27 @@ fn draw_preview(
 fn draw_nodes(
     painter: &egui::Painter,
     c: &Coords,
-    params: &EqParams,
+    main_dyn: Option<(&EqParams, &[f32; NUM_BANDS])>,
     views: &[BandView],
-    st: &UiState,
+    layer_st: &LayerState,
+    soloing: Option<usize>,
 ) {
     let font = FontId::proportional(9.5);
     for v in views {
-        let selected = st.selected[v.index];
-        let hovered = st.hover_band == Some(v.index);
+        let selected = layer_st.selected[v.index];
+        let hovered = layer_st.hover_band == Some(v.index);
         let active = v.enabled && v.route != Route::Off;
 
-        // Dynamic range indicator
-        if v.dyn_range != 0.0 {
-            let gain = values(params, st, v.index).1 * params.gain_scale.value() / 100.0;
-            let top = c.y((gain + v.dyn_range).clamp(-c.db_range, c.db_range));
-            painter.line_segment([v.node, pos2(v.node.x, top)], Stroke::new(3.0, with_alpha(theme::WARN, 0.7)));
-            let live = st.smooth_dyn_gain[v.index];
-            let live_y = c.y((gain + live).clamp(-c.db_range, c.db_range));
-            painter.line_segment([v.node, pos2(v.node.x, live_y)], Stroke::new(3.0, theme::ACCENT));
+        // Dynamic range indicator (Main EQ only)
+        if let Some((params, smooth_dyn)) = main_dyn {
+            if v.dyn_range != 0.0 {
+                let gain = values_in(&params.bands, layer_st, v.index).1 * params.gain_scale.value() / 100.0;
+                let top = c.y((gain + v.dyn_range).clamp(-c.db_range, c.db_range));
+                painter.line_segment([v.node, pos2(v.node.x, top)], Stroke::new(3.0, with_alpha(theme::WARN, 0.7)));
+                let live = smooth_dyn[v.index];
+                let live_y = c.y((gain + live).clamp(-c.db_range, c.db_range));
+                painter.line_segment([v.node, pos2(v.node.x, live_y)], Stroke::new(3.0, theme::ACCENT));
+            }
         }
 
         let color = if active { v.color } else { theme::TEXT_DIM };
@@ -1811,10 +2390,66 @@ fn draw_nodes(
             font.clone(),
             if active { Color32::BLACK } else { theme::TEXT_DIM },
         );
-        if st.soloing == Some(v.index) {
+        if soloing == Some(v.index) {
             painter.circle_stroke(v.node, r + 6.0, Stroke::new(1.0, theme::ACTIVE));
         }
     }
+}
+
+fn draw_weight_banner(
+    ui: &Ui,
+    setter: &ParamSetter,
+    params: &EqParams,
+    st: &mut UiState,
+    plot: Rect,
+) -> Rect {
+    let sp = &params.spectral;
+    let weq_on = sp.weight_eq_enabled.value();
+    let title = if weq_on {
+        "SPECTRAL WEIGHTING EQ"
+    } else {
+        "SPECTRAL WEIGHTING EQ (OFF)"
+    };
+    let area = egui::Area::new(egui::Id::unique("spectral_weight_banner"))
+        .anchor(Align2::CENTER_TOP, vec2(0.0, plot.top() + 8.0))
+        .order(egui::Order::Middle)
+        .show(ui.ctx(), |ui| {
+            egui::Frame::new()
+                .fill(with_alpha(theme::PANEL, 0.94))
+                .stroke(Stroke::new(1.0, with_alpha(SPECTRAL_COLOR, if weq_on { 0.75 } else { 0.4 })))
+                .corner_radius(CornerRadius::same(12))
+                .inner_margin(egui::Margin::symmetric(10, 4))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            egui::RichText::new(title)
+                                .size(11.0)
+                                .strong()
+                                .color(if weq_on { SPECTRAL_COLOR } else { theme::WARN }),
+                        );
+                        if !weq_on
+                            && ui
+                                .add(egui::Button::new("Enable").small())
+                                .on_hover_text("Turn Spectral Weighting EQ on")
+                                .clicked()
+                        {
+                            set_param(setter, &sp.weight_eq_enabled, true);
+                        }
+                        if ui
+                            .add(egui::Button::new("Done").small())
+                            .on_hover_text("Return to editing Main EQ")
+                            .clicked()
+                        {
+                            st.edit_layer = EditLayer::Main;
+                            st.label = None;
+                            st.value_entry = None;
+                        }
+                    });
+                });
+        });
+    ui.ctx().move_to_top(area.response.layer_id);
+    st.overlays.push(area.response.rect);
+    area.response.rect
 }
 
 /// Keeps a Solo hold going until the mouse button comes up. Moving past `SOLO_DRAG_DEAD_ZONE`
@@ -1837,7 +2472,7 @@ fn update_solo(ui: &Ui, setter: &ParamSetter, params: &EqParams, shared: &Shared
     }
 }
 
-/// The hover label next to a band node: values plus solo, bypass and delete buttons.
+/// The hover label next to a band node: values plus solo (Main), bypass and delete buttons.
 fn show_label(
     ui: &mut Ui,
     setter: &ParamSetter,
@@ -1846,23 +2481,37 @@ fn show_label(
     st: &mut UiState,
     views: &[BandView],
 ) {
+    match st.edit_layer {
+        EditLayer::Main => show_label_in(ui, setter, params, shared, st, &params.bands, true, views),
+        EditLayer::Spectral => {
+            show_label_in(ui, setter, params, shared, st, &params.spectral.bands, false, views);
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn show_label_in<B: BandSlot>(
+    ui: &mut Ui,
+    setter: &ParamSetter,
+    params: &EqParams,
+    shared: &Shared,
+    st: &mut UiState,
+    bands: &[B; NUM_BANDS],
+    is_main: bool,
+    views: &[BandView],
+) {
     let pointer = ui.input(|i| i.pointer.hover_pos());
     let keep = match (st.label, pointer) {
-        (Some((i, rect)), Some(p)) => rect.expand(6.0).contains(p) || st.soloing == Some(i),
+        (Some((i, rect)), Some(p)) => rect.expand(6.0).contains(p) || (is_main && st.soloing == Some(i)),
         _ => false,
     };
-    // A node under the mouse wins over a label that happens to cover it, so the label of one
-    // node never blocks grabbing its neighbour
     let near = pointer
         .filter(|p| !st.over_overlay(*p))
         .and_then(|p| node_at(views, p));
-    // While soloing, the label stays on that band even when it passes over other nodes
-    let band = st
-        .soloing
+    let band = (if is_main { st.soloing } else { None })
         .or(near)
-        .or(st.hover_band)
+        .or(st.active().hover_band)
         .or(if keep { st.label.map(|l| l.0) } else { None })
-        .or(st.soloing)
         .or(st.debug_label);
     let Some(i) = band else {
         st.label = None;
@@ -1873,8 +2522,8 @@ fn show_label(
         return;
     };
 
-    let b = &params.bands[i];
-    let (freq, gain, q) = values(params, st, i);
+    let b = &bands[i];
+    let (freq, gain, q) = values_in(bands, st.active(), i);
     let display = params.display.read().map(|d| d.show_piano).unwrap_or(false);
     let freq_text = if display {
         format!("{} ({})", units::format_freq(freq as f64), units::format_note(freq as f64))
@@ -1885,17 +2534,25 @@ fn show_label(
     if v.shape.has_gain() {
         parts.push(format!("{gain:+.1} dB"));
     }
-    if v.shape.has_q(b.slope.value().db()) {
+    if v.shape.has_q(b.slope_p().value().db()) {
         parts.push(format!("Q {q:.2}"));
     }
     if matches!(v.shape, Shape::LowCut | Shape::HighCut) {
-        parts.push(b.slope.value().name().to_string());
+        parts.push(b.slope_p().value().name().to_string());
+    }
+    if !is_main && shared.is_stereo() {
+        parts.push(params.spectral.bands[i].placement.value().name().to_string());
     }
 
+    let heading = if is_main {
+        format!("{}  {}", i + 1, b.shape_p().value().name())
+    } else {
+        format!("W{}  {}", i + 1, b.shape_p().value().name())
+    };
     let pos = v.node + vec2(14.0, -48.0);
     let area = egui::Area::new(egui::Id::unique("band_label"))
         .fixed_pos(pos)
-        .order(egui::Order::Foreground)
+        .order(egui::Order::Middle)
         .show(ui.ctx(), |ui| {
             egui::Frame::new()
                 .fill(with_alpha(theme::PANEL, 0.94))
@@ -1904,36 +2561,31 @@ fn show_label(
                 .inner_margin(egui::Margin::symmetric(8, 5))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(
-                            egui::RichText::new(format!("{}  {}", i + 1, b.shape.value().name()))
-                                .color(v.color)
-                                .size(11.0),
-                        );
-                        let solo = ui.add(egui::Button::new("Solo").small().selected(st.soloing == Some(i)));
-                        // Only the press comes from the button: egui stops reporting a held
-                        // click after a moment, so the hold itself follows the mouse button
-                        if solo.is_pointer_button_down_on() && st.soloing.is_none() {
-                            st.soloing = Some(i);
-                            st.solo_press = ui.input(|inp| inp.pointer.press_origin());
-                            shared.solo_band.store(i as i32, Ordering::Relaxed);
+                        ui.label(egui::RichText::new(heading).color(v.color).size(11.0));
+                        if is_main {
+                            let solo = ui.add(egui::Button::new("Solo").small().selected(st.soloing == Some(i)));
+                            if solo.is_pointer_button_down_on() && st.soloing.is_none() {
+                                st.soloing = Some(i);
+                                st.solo_press = ui.input(|inp| inp.pointer.press_origin());
+                                shared.solo_band.store(i as i32, Ordering::Relaxed);
+                            }
+                            if st.soloing.is_none() {
+                                solo.on_hover_text(
+                                    "Hold to listen to the frequencies this band affects; drag while holding to move the band",
+                                );
+                            }
                         }
-                        // No tooltip during the hold: it would cover the band being dragged
-                        if st.soloing.is_none() {
-                            solo.on_hover_text(
-                                "Hold to listen to the frequencies this band affects; drag while holding to move the band",
-                            );
-                        }
-                        let enabled = b.enabled.value();
+                        let enabled = b.enabled_p().value();
                         if ui
                             .add(egui::Button::new(if enabled { "On" } else { "Off" }).small())
                             .on_hover_text("Enable/disable band")
                             .clicked()
                         {
-                            set_param(setter, &b.enabled, !enabled);
+                            set_param(setter, b.enabled_p(), !enabled);
                         }
                         if ui.add(egui::Button::new("×").small()).on_hover_text("Delete band").clicked() {
-                            bands::delete(setter, params, i);
-                            st.selected[i] = false;
+                            bands::delete_in(setter, bands, i);
+                            st.active_mut().selected[i] = false;
                         }
                     });
                     ui.label(egui::RichText::new(parts.join("   ")).size(11.0).color(theme::TEXT));
@@ -1944,10 +2596,22 @@ fn show_label(
     st.overlays.push(rect);
 }
 
+fn apply_value_entry<B: BandSlot>(setter: &ParamSetter, b: &B, entry: &ValueEntry) {
+    if let Some(f) = units::parse_freq(&entry.freq) {
+        set_param(setter, b.freq_p(), (f as f32).clamp(MIN_FREQ, MAX_FREQ));
+    }
+    if let Some(g) = units::parse_db(&entry.gain) {
+        set_param(setter, b.gain_p(), (g as f32).clamp(-MAX_GAIN, MAX_GAIN));
+    }
+    if let Ok(q) = entry.q.trim().parse::<f32>() {
+        set_param(setter, b.q_p(), q.clamp(0.025, 40.0));
+    }
+}
+
 fn show_value_entry(ui: &mut Ui, setter: &ParamSetter, params: &EqParams, st: &mut UiState) {
     let Some(entry) = st.value_entry.as_mut() else { return };
     let i = entry.band;
-    let b = &params.bands[i];
+    let layer = entry.layer;
     let mut close = false;
     let area = egui::Area::new(egui::Id::unique("value_entry"))
         .fixed_pos(entry.pos)
@@ -1971,14 +2635,9 @@ fn show_value_entry(ui: &mut Ui, setter: &ParamSetter, params: &EqParams, st: &m
                 ui.label(egui::RichText::new("Enter to apply · Esc to cancel · notes like A4 work").size(10.0).color(theme::TEXT_DIM));
             });
             if ui.input(|i| i.key_pressed(Key::Enter)) {
-                if let Some(f) = units::parse_freq(&entry.freq) {
-                    set_param(setter, &b.freq, (f as f32).clamp(MIN_FREQ, MAX_FREQ));
-                }
-                if let Some(g) = units::parse_db(&entry.gain) {
-                    set_param(setter, &b.gain, (g as f32).clamp(-MAX_GAIN, MAX_GAIN));
-                }
-                if let Ok(q) = entry.q.trim().parse::<f32>() {
-                    set_param(setter, &b.q, q.clamp(0.025, 40.0));
+                match layer {
+                    EditLayer::Main => apply_value_entry(setter, &params.bands[i], entry),
+                    EditLayer::Spectral => apply_value_entry(setter, &params.spectral.bands[i], entry),
                 }
                 close = true;
             }
@@ -1986,10 +2645,45 @@ fn show_value_entry(ui: &mut Ui, setter: &ParamSetter, params: &EqParams, st: &m
                 close = true;
             }
         });
+    ui.ctx().move_to_top(area.response.layer_id);
     st.overlays.push(area.response.rect);
     let clicked_outside = ui.input(|i| i.pointer.any_pressed())
         && ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| !area.response.rect.contains(p));
     if close || clicked_outside {
         st.value_entry = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scale_range_never_panics_at_full_zoom_or_extremes() {
+        let min_f = MIN_FREQ as f64;
+        let max_f = MAX_FREQ as f64;
+        for anchor in [min_f, 25.7, 1000.0, max_f] {
+            for dy in [-800.0f32, -80.0, -1.0, 0.0, 1.0, 80.0, 800.0] {
+                for dx in [-1200.0f32, -10.0, 0.0, 10.0, 1200.0] {
+                    let (lo, hi) = scale_range(min_f, max_f, anchor, vec2(dx, dy), 950.0);
+                    assert!(lo.is_finite() && hi.is_finite());
+                    assert!(lo >= min_f - 1e-9 && hi <= max_f + 1e-9, "out of range: {lo}..{hi}");
+                    assert!(hi > lo, "invalid span: {lo}..{hi}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn scale_range_zooms_in_and_recovers_from_degenerate_inputs() {
+        let (lo, hi) = scale_range(10.0, 30_000.0, 1000.0, vec2(0.0, -160.0), 950.0);
+        assert!(lo > 10.0 && hi < 30_000.0 && lo < 1000.0 && hi > 1000.0);
+        // Dragging back out past max span clamps cleanly back to full range.
+        let (full_lo, full_hi) = scale_range(lo, hi, 1000.0, vec2(400.0, 1000.0), 950.0);
+        assert!((full_lo - 10.0).abs() < 1e-6 && (full_hi - 30_000.0).abs() < 1e-3);
+        // Zero width, NaN deltas, and zero span recover cleanly without panicking.
+        assert_eq!(scale_range(1000.0, 1000.0, 1000.0, vec2(f32::NAN, 0.0), 0.0), (10.0, 30_000.0));
+        let (w0_lo, w0_hi) = scale_range(10.0, 30_000.0, 25.7, vec2(5.0, 0.0), 0.0);
+        assert!(w0_hi > w0_lo);
     }
 }

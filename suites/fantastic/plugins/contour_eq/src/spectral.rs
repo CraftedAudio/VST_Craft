@@ -7,9 +7,9 @@
 //! auditory filter shapes from notched-noise data", Hearing Research 47 (1990); the filters
 //! follow the paper cited in `craft_dsp::filter::svf`.
 
-use crate::params::{ms_weights, SpectralMode, SpectralStereo};
+use crate::params::{ms_weights, SpectralMode, SpectralStereo, WeightPlacement, NUM_BANDS};
 use craft_dsp::dsp::{time_coef, DelayLine};
-use craft_dsp::filter::{Svf, SvfBell};
+use craft_dsp::filter::{design_band, BandDesign, Sos, Svf, SvfBell};
 use realfft::num_complex::Complex32;
 use realfft::{ComplexToReal, RealFftPlanner, RealToComplex};
 use std::f32::consts::PI;
@@ -57,6 +57,13 @@ pub fn band_freqs() -> [f64; SPECTRAL_BANDS] {
     })
 }
 
+/// One active band of the Spectral detector sensitivity weighting EQ.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WeightBandSpec {
+    pub design: BandDesign,
+    pub placement: WeightPlacement,
+}
+
 /// Plain snapshot of smoothed spectral controls for a processing block.
 #[derive(Debug, Clone, Copy)]
 pub struct SpectralSettings {
@@ -83,6 +90,8 @@ pub struct SpectralSettings {
     pub stereo_link: f32,
     /// Audition only the removed frequencies.
     pub delta: bool,
+    /// Per-band detector sensitivity weighting EQ (0 bytes / 0 CPU when all `None`).
+    pub weight_bands: [Option<WeightBandSpec>; NUM_BANDS],
 }
 
 impl Default for SpectralSettings {
@@ -101,6 +110,7 @@ impl Default for SpectralSettings {
             balance: 0.0,
             stereo_link: 100.0,
             delta: false,
+            weight_bands: [None; NUM_BANDS],
         }
     }
 }
@@ -128,6 +138,26 @@ fn range_weight(freq: f32, low_cut: f32, high_cut: f32) -> f32 {
     lo * hi
 }
 
+/// Per-channel multiplier for a Weighting EQ band depending on `WeightPlacement` and `SpectralStereo`.
+#[inline]
+fn weight_channel_gains(placement: WeightPlacement, stereo_mode: SpectralStereo, stereo: bool) -> [f32; 2] {
+    if !stereo {
+        return match placement {
+            WeightPlacement::Stereo | WeightPlacement::Mid => [1.0, 0.0],
+            _ => [0.0, 0.0],
+        };
+    }
+    match (stereo_mode, placement) {
+        (_, WeightPlacement::Stereo) => [1.0, 1.0],
+        (SpectralStereo::MidSide, WeightPlacement::Mid) => [1.0, 0.0],
+        (SpectralStereo::MidSide, WeightPlacement::Side) => [0.0, 1.0],
+        (SpectralStereo::MidSide, WeightPlacement::Left | WeightPlacement::Right) => [0.5, 0.5],
+        (SpectralStereo::LeftRight, WeightPlacement::Left) => [1.0, 0.0],
+        (SpectralStereo::LeftRight, WeightPlacement::Right) => [0.0, 1.0],
+        (SpectralStereo::LeftRight, WeightPlacement::Mid | WeightPlacement::Side) => [0.5, 0.5],
+    }
+}
+
 /// Computes target attenuation in dB (<= 0.0) for one band or bin.
 #[inline]
 fn target_cut_db(
@@ -138,16 +168,32 @@ fn target_cut_db(
     depth_norm: f32,
     sharpness_norm: f32,
     weight: f32,
+    weight_db: f32,
 ) -> f32 {
-    if depth_norm <= 0.0 || weight <= 1e-4 {
+    if depth_norm <= 0.0 || weight <= 1e-4 || weight_db <= -54.0 {
         return 0.0;
     }
-    let excess = (level_db - threshold_db).max(0.0);
-    let broad_excess = (broad_db - threshold_db).max(0.0);
-    let contrast = (level_db - local_avg_db).max(0.0);
-    let peak_gate = ((level_db - (threshold_db - 12.0)) / 12.0).clamp(0.0, 1.0);
-    let drive = broad_excess * (1.0 - sharpness_norm)
-        + (0.2 * excess + 1.6 * contrast * peak_gate) * sharpness_norm;
+    let (eff_thresh, contrast_scale, cut_gate) = if weight_db.abs() < 1e-4 {
+        (threshold_db, 1.0, 1.0)
+    } else {
+        let gate = if weight_db < -24.0 {
+            ((weight_db + 54.0) / 30.0).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        (
+            threshold_db - weight_db,
+            10f32.powf((weight_db / 40.0).clamp(-1.5, 0.75)),
+            gate,
+        )
+    };
+    let excess = (level_db - eff_thresh).max(0.0);
+    let broad_excess = (broad_db - eff_thresh).max(0.0);
+    let contrast = (level_db - local_avg_db).max(0.0) * contrast_scale;
+    let peak_gate = ((level_db - (eff_thresh - 12.0)) / 12.0).clamp(0.0, 1.0);
+    let drive = (broad_excess * (1.0 - sharpness_norm)
+        + (0.2 * excess + 1.6 * contrast * peak_gate) * sharpness_norm)
+        * cut_gate;
     if drive <= 0.0 {
         return 0.0;
     }
@@ -201,6 +247,8 @@ pub struct ZeroLatencyEngine {
     trig_buf: [[f32; ZL_BLOCK]; 2],
     block_pos: usize,
     display_gr: [f32; SPECTRAL_BANDS],
+    weight_key: Option<([Option<WeightBandSpec>; NUM_BANDS], SpectralStereo, bool, u64)>,
+    weight_db: [[f32; SPECTRAL_BANDS]; 2],
 }
 
 impl Default for ZeroLatencyEngine {
@@ -222,6 +270,8 @@ impl Default for ZeroLatencyEngine {
             trig_buf: [[0.0; ZL_BLOCK]; 2],
             block_pos: 0,
             display_gr: [0.0; SPECTRAL_BANDS],
+            weight_key: None,
+            weight_db: [[0.0; SPECTRAL_BANDS]; 2],
         };
         engine.prepare(48_000.0);
         engine
@@ -259,6 +309,40 @@ impl ZeroLatencyEngine {
         self.display_gr.fill(0.0);
     }
 
+    fn update_weights(&mut self, settings: &SpectralSettings, stereo: bool) {
+        let key = (
+            settings.weight_bands,
+            settings.stereo_mode,
+            stereo,
+            self.sample_rate.to_bits(),
+        );
+        if self.weight_key.as_ref() == Some(&key) {
+            return;
+        }
+        self.weight_key = Some(key);
+        self.weight_db = [[0.0; SPECTRAL_BANDS]; 2];
+        let mut sos = Sos::identity();
+        for spec in settings.weight_bands.iter().flatten() {
+            let [g0, g1] = weight_channel_gains(spec.placement, settings.stereo_mode, stereo);
+            if g0 == 0.0 && g1 == 0.0 {
+                continue;
+            }
+            design_band(&spec.design, self.sample_rate, &mut sos);
+            for b in 0..SPECTRAL_BANDS {
+                let db = 20.0 * sos.magnitude(self.freqs_f32[b] as f64, self.sample_rate).max(1e-9).log10() as f32;
+                self.weight_db[0][b] += db * g0;
+                if stereo {
+                    self.weight_db[1][b] += db * g1;
+                }
+            }
+        }
+        for c in 0..2 {
+            for v in &mut self.weight_db[c] {
+                *v = v.clamp(-60.0, 30.0);
+            }
+        }
+    }
+
     pub fn process(
         &mut self,
         main0: &mut [f32],
@@ -274,6 +358,9 @@ impl ZeroLatencyEngine {
         let ch_count = if stereo { 2 } else { 1 };
         let ms = stereo && settings.stereo_mode == SpectralStereo::MidSide;
         let active_processing = enable_mix > 1e-4;
+        if active_processing {
+            self.update_weights(settings, stereo);
+        }
 
         let mut i = 0;
         while i < n {
@@ -387,6 +474,7 @@ impl ZeroLatencyEngine {
                             depth_norm,
                             sharp_norm,
                             w_range * w_ch,
+                            self.weight_db[c][b],
                         );
                         step_ballistics(&mut self.gr_db[c][b], target, att_coef, rel_coef);
                     }
@@ -545,6 +633,9 @@ pub struct LinearPhaseEngine {
     erb_bin_map: [(usize, usize); SPECTRAL_BANDS],
 
     display_gr: [f32; SPECTRAL_BANDS],
+    weight_key: Option<([Option<WeightBandSpec>; NUM_BANDS], SpectralStereo, bool, u64)>,
+    weight_db: [Vec<f32>; 2],
+    weight_per_channel: bool,
 }
 
 impl Default for LinearPhaseEngine {
@@ -602,6 +693,9 @@ impl Default for LinearPhaseEngine {
             local_bounds: vec![(0, 1); LP_BINS],
             erb_bin_map: [(0, 1); SPECTRAL_BANDS],
             display_gr: [0.0; SPECTRAL_BANDS],
+            weight_key: None,
+            weight_db: [vec![0.0; LP_BINS], vec![0.0; LP_BINS]],
+            weight_per_channel: false,
         };
         engine.prepare(48_000.0);
         engine
@@ -674,6 +768,46 @@ impl LinearPhaseEngine {
         self.display_gr.fill(0.0);
     }
 
+    fn update_weights(&mut self, settings: &SpectralSettings, stereo: bool) {
+        let key = (
+            settings.weight_bands,
+            settings.stereo_mode,
+            stereo,
+            self.sample_rate.to_bits(),
+        );
+        if self.weight_key.as_ref() == Some(&key) {
+            return;
+        }
+        self.weight_key = Some(key);
+        self.weight_db[0].fill(0.0);
+        self.weight_db[1].fill(0.0);
+        self.weight_per_channel = false;
+
+        let mut sos = Sos::identity();
+        for spec in settings.weight_bands.iter().flatten() {
+            let [g0, g1] = weight_channel_gains(spec.placement, settings.stereo_mode, stereo);
+            if g0 == 0.0 && g1 == 0.0 {
+                continue;
+            }
+            if (g0 - g1).abs() > 1e-4 {
+                self.weight_per_channel = true;
+            }
+            design_band(&spec.design, self.sample_rate, &mut sos);
+            for k in 0..LP_BINS {
+                let db = 20.0 * sos.magnitude(self.bin_freq[k] as f64, self.sample_rate).max(1e-9).log10() as f32;
+                self.weight_db[0][k] += db * g0;
+                if stereo {
+                    self.weight_db[1][k] += db * g1;
+                }
+            }
+        }
+        for c in 0..2 {
+            for v in &mut self.weight_db[c] {
+                *v = v.clamp(-60.0, 30.0);
+            }
+        }
+    }
+
     pub fn process(
         &mut self,
         main0: &mut [f32],
@@ -688,6 +822,9 @@ impl LinearPhaseEngine {
         let stereo = main1.is_some();
         let ms = stereo && settings.stereo_mode == SpectralStereo::MidSide;
         let active_processing = enable_mix > 1e-4;
+        if active_processing {
+            self.update_weights(settings, stereo);
+        }
 
         for i in 0..n {
             let (m0, m1, t0, t1) = if ms {
@@ -818,7 +955,14 @@ impl LinearPhaseEngine {
         let hop_rate = self.sample_rate / LP_HOP as f64;
         let att_coef = time_coef(settings.attack_s, hop_rate) as f32;
         let rel_coef = time_coef(settings.release_s, hop_rate) as f32;
-        let share_fir = stereo && settings.stereo_link >= 99.9 && settings.balance.abs() < 0.05;
+        if active_processing {
+            self.update_weights(settings, stereo);
+        }
+
+        let share_fir = stereo
+            && settings.stereo_link >= 99.9
+            && settings.balance.abs() < 0.05
+            && !self.weight_per_channel;
 
         for c in 0..ch_count {
             self.prefix_db[0] = 0.0;
@@ -845,6 +989,7 @@ impl LinearPhaseEngine {
                     depth_norm,
                     sharp_norm,
                     w_range * w_ch,
+                    self.weight_db[c][k],
                 );
                 step_ballistics(&mut self.gr_db[c][k], target, att_coef, rel_coef);
             }
@@ -976,8 +1121,8 @@ impl LinearPhaseEngine {
 
 pub struct SpectralEngine {
     sample_rate: f64,
-    zl: ZeroLatencyEngine,
-    lp: LinearPhaseEngine,
+    zl: Box<ZeroLatencyEngine>,
+    lp: Box<LinearPhaseEngine>,
     active_mode: SpectralMode,
     mode_fade: f32,
     switching_to: Option<SpectralMode>,
@@ -991,8 +1136,8 @@ impl Default for SpectralEngine {
     fn default() -> Self {
         Self {
             sample_rate: 48_000.0,
-            zl: ZeroLatencyEngine::default(),
-            lp: LinearPhaseEngine::default(),
+            zl: Box::default(),
+            lp: Box::default(),
             active_mode: SpectralMode::ZeroLatency,
             mode_fade: 1.0,
             switching_to: None,
@@ -1439,5 +1584,125 @@ mod tests {
         let [l2, _] = run_engine(&mut engine, &main, &trig, &settings, &[256]);
         assert_eq!(engine.latency_samples(), 0);
         assert!(l2.iter().all(|s| s.is_finite() && s.abs() < 1.5));
+    }
+
+    #[test]
+    fn weight_eq_boost_increases_ducking_and_cut_suppresses_it() {
+        use craft_dsp::filter::Shape;
+        for mode in [SpectralMode::ZeroLatency, SpectralMode::LinearPhase] {
+            let n = 36_000;
+            let main = sine(1000.0, 0.5, n);
+            let trig = sine(1000.0, 0.35, n);
+
+            let run_with_gain = |gain_db: f64| -> f64 {
+                let mut engine = SpectralEngine::default();
+                engine.prepare(FS);
+                engine.set_initial_mode(mode);
+                let mut weight_bands = [None; NUM_BANDS];
+                weight_bands[0] = Some(WeightBandSpec {
+                    design: BandDesign {
+                        shape: Shape::Bell,
+                        freq: 1000.0,
+                        gain_db,
+                        q: 1.0,
+                        slope_db: 12.0,
+                    },
+                    placement: WeightPlacement::Stereo,
+                });
+                let settings = SpectralSettings {
+                    enabled: true,
+                    mode,
+                    depth: 80.0,
+                    sharpness: 30.0,
+                    threshold_db: -18.0,
+                    weight_bands,
+                    ..Default::default()
+                };
+                let [out, _] = run_engine(&mut engine, &main, &trig, &settings, &[256]);
+                20.0 * (rms(&out[24_000..]) / rms(&main[24_000..])).log10()
+            };
+
+            let boosted = run_with_gain(15.0);
+            let flat = run_with_gain(0.0);
+            let cut = run_with_gain(-24.0);
+            assert!(
+                boosted < flat - 2.0,
+                "{mode:?}: +15 dB weighting boost should duck deeper: boosted={boosted:.2}, flat={flat:.2}"
+            );
+            assert!(
+                cut.abs() < 0.2,
+                "{mode:?}: -24 dB weighting cut should suppress ducking: cut={cut:.2}"
+            );
+        }
+    }
+
+    #[test]
+    fn weight_eq_mid_side_placement_targets_individual_channels() {
+        use craft_dsp::filter::Shape;
+        for mode in [SpectralMode::ZeroLatency, SpectralMode::LinearPhase] {
+            let mut engine = SpectralEngine::default();
+            engine.prepare(FS);
+            engine.set_initial_mode(mode);
+
+            let n = 36_000;
+            let mid_tone = sine(1000.0, 0.4, n);
+            let side_tone = sine(1000.0, 0.4, n);
+            let mut l: Vec<f32> = mid_tone.iter().zip(&side_tone).map(|(m, s)| m + s).collect();
+            let mut r: Vec<f32> = mid_tone.iter().zip(&side_tone).map(|(m, s)| m - s).collect();
+            let trig = sine(1000.0, 0.35, n);
+
+            let mut weight_bands = [None; NUM_BANDS];
+            // Boost Mid sensitivity and suppress Side sensitivity even with stereo_link = 100%
+            weight_bands[0] = Some(WeightBandSpec {
+                design: BandDesign {
+                    shape: Shape::Bell,
+                    freq: 1000.0,
+                    gain_db: 15.0,
+                    q: 1.0,
+                    slope_db: 12.0,
+                },
+                placement: WeightPlacement::Mid,
+            });
+            weight_bands[1] = Some(WeightBandSpec {
+                design: BandDesign {
+                    shape: Shape::Bell,
+                    freq: 1000.0,
+                    gain_db: -24.0,
+                    q: 1.0,
+                    slope_db: 12.0,
+                },
+                placement: WeightPlacement::Side,
+            });
+            let settings = SpectralSettings {
+                enabled: true,
+                mode,
+                stereo_mode: SpectralStereo::MidSide,
+                stereo_link: 100.0,
+                depth: 80.0,
+                threshold_db: -18.0,
+                weight_bands,
+                ..Default::default()
+            };
+
+            let mut pos = 0;
+            while pos < n {
+                let end = (pos + 256).min(n);
+                engine.process(
+                    &mut l[pos..end],
+                    Some(&mut r[pos..end]),
+                    &trig[pos..end],
+                    &trig[pos..end],
+                    &settings,
+                );
+                pos = end;
+            }
+            let tail = 24_000..n;
+            let out_mid: Vec<f32> = tail.clone().map(|i| (l[i] + r[i]) * 0.5).collect();
+            let out_side: Vec<f32> = tail.clone().map(|i| (l[i] - r[i]) * 0.5).collect();
+            let mid_db = 20.0 * (rms(&out_mid) / rms(&mid_tone[tail.clone()])).log10();
+            let side_db = 20.0 * (rms(&out_side) / rms(&side_tone[tail])).log10();
+            assert!(mid_db < -3.0, "{mode:?}: Mid should be ducked, got {mid_db:.2} dB");
+            assert!(side_db.abs() < 0.25, "{mode:?}: Side should stay flat, got {side_db:.2} dB");
+        }
     }
 }

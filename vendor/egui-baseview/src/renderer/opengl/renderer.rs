@@ -6,6 +6,11 @@ use egui::FullOutput;
 use egui_glow::Painter;
 use std::sync::Arc;
 
+#[cfg(all(feature = "log", not(feature = "tracing")))]
+use log::error;
+#[cfg(feature = "tracing")]
+use tracing::error;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct GraphicsConfig {
     pub gl_config: GlConfig,
@@ -39,6 +44,9 @@ impl Default for GraphicsConfig {
 pub struct Renderer {
     pub glow_context: Arc<egui_glow::glow::Context>,
     painter: Painter,
+    // PATCHED: kept so Drop binds the renderer's own GL context instead of deleting GL IDs in
+    // whatever context happens to be current on the thread (e.g. another open OpenGL plugin).
+    window: WindowContext,
 }
 
 impl Renderer {
@@ -67,6 +75,7 @@ impl Renderer {
         Ok(Self {
             glow_context,
             painter,
+            window,
         })
     }
 
@@ -91,11 +100,21 @@ impl Renderer {
         let shapes = std::mem::take(&mut full_output.shapes);
         let textures_delta = &mut full_output.textures_delta;
 
-        let context = window
-            .gl_context()
-            .expect("failed to get baseview gl context");
-        unsafe {
-            context.make_current().unwrap();
+        let Some(context) = window.gl_context() else {
+            #[cfg(any(feature = "tracing", feature = "log"))]
+            error!("Failed to get baseview GL context during render");
+            let _ = shapes;
+            textures_delta.clear();
+            return;
+        };
+        if let Err(err) = unsafe { context.make_current() } {
+            #[cfg(any(feature = "tracing", feature = "log"))]
+            error!("Failed to make GL context current during render: {}", err);
+            #[cfg(not(any(feature = "tracing", feature = "log")))]
+            let _ = err;
+            let _ = shapes;
+            textures_delta.clear();
+            return;
         }
 
         unsafe {
@@ -127,15 +146,29 @@ impl Renderer {
             self.painter.free_texture(id);
         }
 
-        unsafe {
-            context.swap_buffers().unwrap();
-            context.make_not_current().unwrap();
+        if let Err(err) = context.swap_buffers() {
+            #[cfg(any(feature = "tracing", feature = "log"))]
+            error!("Failed to swap GL buffers: {}", err);
+            #[cfg(not(any(feature = "tracing", feature = "log")))]
+            let _ = err;
+        }
+        if let Err(err) = unsafe { context.make_not_current() } {
+            #[cfg(any(feature = "tracing", feature = "log"))]
+            error!("Failed to unset current GL context: {}", err);
+            #[cfg(not(any(feature = "tracing", feature = "log")))]
+            let _ = err;
         }
     }
 }
 
 impl Drop for Renderer {
     fn drop(&mut self) {
-        self.painter.destroy()
+        let Some(context) = self.window.gl_context() else {
+            return;
+        };
+        if unsafe { context.make_current() }.is_ok() {
+            self.painter.destroy();
+            let _ = unsafe { context.make_not_current() };
+        }
     }
 }

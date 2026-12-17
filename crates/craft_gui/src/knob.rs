@@ -266,50 +266,83 @@ impl<'a> Knob<'a> {
 pub fn value_entry<P: Param>(ui: &mut Ui, response: &Response, params: &[&P], setter: &ParamSetter) {
     let open_id = response.id.with("entry_open");
     let text_id = response.id.with("entry_text");
+    let edit_id = response.id.with("entry_edit");
     let main = params[0];
+    let mut just_opened = false;
 
     if response.double_clicked() {
         ui.data_mut(|d| {
             d.insert_temp(open_id, true);
             d.insert_temp(text_id, main.to_string());
         });
+        just_opened = true;
     }
     if !ui.data(|d| d.get_temp::<bool>(open_id).unwrap_or(false)) {
         return;
     }
 
+    let parent_layer = ui.layer_id();
     let mut text: String = ui.data(|d| d.get_temp(text_id)).unwrap_or_default();
     let mut close = false;
     let pos = response.rect.center_bottom() - vec2(45.0, 10.0);
-    egui::Area::new(response.id.with("entry_area"))
+    let area = egui::Area::new(response.id.with("entry_area"))
         .fixed_pos(pos)
+        .constrain(true)
         .order(egui::Order::Foreground)
         .show(ui.ctx(), |ui| {
-            let edit = ui.add(
-                TextEdit::singleline(&mut text)
-                    .id(response.id.with("entry_edit"))
-                    .desired_width(90.0)
-                    .font(FontId::monospace(12.0)),
-            );
-            edit.request_focus();
-            if ui.input(|i| i.key_pressed(Key::Enter)) {
-                let parsed = craft_dsp::units::parse_percent(&text)
-                    .map(|v| v as f32)
-                    .or_else(|| main.string_to_normalized_value(&text));
-                if let Some(norm) = parsed {
-                    let delta = norm - main.unmodulated_normalized_value();
-                    for p in params {
-                        let start = p.unmodulated_normalized_value();
-                        setter.begin_set_parameter(*p);
-                        setter.set_parameter_normalized(*p, (start + delta).clamp(0.0, 1.0));
-                        setter.end_set_parameter(*p);
+            egui::Frame::popup(ui.style())
+                .inner_margin(egui::Margin::same(3))
+                .show(ui, |ui| {
+                    let output = TextEdit::singleline(&mut text)
+                        .id(edit_id)
+                        .desired_width(90.0)
+                        .font(FontId::monospace(12.0))
+                        .show(ui);
+                    let edit = output.response;
+                    if just_opened {
+                        edit.request_focus();
+                        let mut state = output.state;
+                        state.cursor.set_char_range(Some(egui::text::CCursorRange::two(
+                            egui::text::CCursor::new(0),
+                            egui::text::CCursor::new(text.chars().count()),
+                        )));
+                        state.store(ui.ctx(), edit_id);
                     }
-                }
-                close = true;
-            } else if ui.input(|i| i.key_pressed(Key::Escape)) || edit.lost_focus() {
-                close = true;
-            }
+                    if ui.input(|i| i.key_pressed(Key::Enter)) {
+                        let parsed = craft_dsp::units::parse_percent(&text)
+                            .map(|v| v as f32)
+                            .or_else(|| main.string_to_normalized_value(&text));
+                        if let Some(norm) = parsed {
+                            let delta = norm - main.unmodulated_normalized_value();
+                            for p in params {
+                                let start = p.unmodulated_normalized_value();
+                                setter.begin_set_parameter(*p);
+                                setter.set_parameter_normalized(*p, (start + delta).clamp(0.0, 1.0));
+                                setter.end_set_parameter(*p);
+                            }
+                        }
+                        close = true;
+                    } else if ui.input(|i| i.key_pressed(Key::Escape))
+                        || (!just_opened && edit.lost_focus())
+                    {
+                        close = true;
+                    }
+                });
         });
+
+    if parent_layer.order == egui::Order::Foreground {
+        ui.ctx().set_sublayer(parent_layer, area.response.layer_id);
+    }
+    ui.ctx().move_to_top(area.response.layer_id);
+
+    if !just_opened
+        && ui.input(|i| i.pointer.any_pressed())
+        && ui
+            .input(|i| i.pointer.interact_pos())
+            .is_some_and(|p| !area.response.rect.contains(p))
+    {
+        close = true;
+    }
 
     ui.data_mut(|d| {
         if close {

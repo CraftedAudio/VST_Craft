@@ -286,8 +286,10 @@ impl WindowSharedState {
 impl Drop for WindowSharedState {
     fn drop(&mut self) {
         if let Some(hwnd) = self.hwnd.get() {
-            self.user_timers.stop_and_destroy_all(hwnd);
-            self.delayed_redraw_timers.stop_and_destroy_all(hwnd);
+            if hwnd.is_window() {
+                self.user_timers.stop_and_destroy_all(hwnd);
+                self.delayed_redraw_timers.stop_and_destroy_all(hwnd);
+            }
         }
     }
 }
