@@ -1107,7 +1107,8 @@ impl Channel {
             eq: Eq::new(sample_rate),
             comp: Comp::new(sample_rate),
             limiter,
-            bypass: vec![[0.0; 2]; len.max(1)],
+            // Read one slot ahead of the write, so a ring of len + 1 delays by exactly len
+            bypass: vec![[0.0; 2]; len + 1],
             bypass_pos: 0,
         }
     }
@@ -1272,6 +1273,27 @@ mod tests {
             }
         }
         (peak, m)
+    }
+
+    /// Where an impulse comes out, with the limiter off and on, must match `latency()`.
+    #[test]
+    fn impulse_lands_at_reported_latency() {
+        for limit_on in [false, true] {
+            let mut ch = Channel::new(SR);
+            let mut s = ChannelSettings::default();
+            s.master.limit_on = limit_on;
+            ch.set(s);
+            let lat = ch.latency();
+            let mut best = (0, 0.0f32);
+            for i in 0..lat + 256 {
+                let x = if i == 0 { 0.5 } else { 0.0 };
+                let y = ch.process([x, x], [0.0; 2], &mut ChannelMeters::default());
+                if y[0].abs() > best.1 {
+                    best = (i, y[0].abs());
+                }
+            }
+            assert_eq!(best.0, lat, "limiter on: {limit_on}");
+        }
     }
 
     #[test]
