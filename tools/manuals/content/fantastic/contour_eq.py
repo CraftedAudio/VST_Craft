@@ -131,6 +131,7 @@ MANUAL = {
                 ]),
                 ("tip", "Vocal pocket: insert Contour EQ on an instrument bus, route the lead vocal to the side chain, set Stereo to M/S and slide Balance toward Mid so the vocal sits in the center without narrowing the sides."),
                 ("h", "Spectral Weighting EQ"),
+                ("img", {"image": "contour_eq_weighting.png", "crop": (0.0, 0.05, 1.0, 1.0), "max_height": 2.6}),
                 ("p", ["Spectral keeps its own **24-band sensitivity curve** completely separate from the 24 main EQ bands, so both curves work simultaneously without disturbing each other. Raising a weighting band pushes detector sensitivity up so Spectral ducks harder and at a lower threshold in that region; cutting below -24 dB excludes a region progressively until all carving stops at -54 dB. While editing the Main EQ, active weighting appears as a dashed cyan reference line; switching to the Weighting layer dims the Main EQ curve into the background while all display gestures edit weighting bands."]),
                 ("controls", [
                     ("Weight EQ", "On / off", "Enables or bypasses the Spectral Weighting EQ curve without touching your bands."),
