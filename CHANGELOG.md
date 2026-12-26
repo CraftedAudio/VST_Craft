@@ -14,8 +14,6 @@ reconstructed from the tagged history and GitHub Releases.
   changelog.
 - README: replaced the duplicated directory tree with concise orientation bullets and links
   to the contributor documentation.
-- README: a per-plugin host compatibility matrix for REAPER, FL Studio, Ableton Live and
-  AudioCraft, ready to record test results.
 
 ### Changed
 

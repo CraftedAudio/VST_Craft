@@ -1,10 +1,8 @@
-<p align="center">
-  <img src="manuals/images/VST_Craft/VST_Craft%20Logos-png/VST_Craft%20README%20header.png" alt="VST_Craft: Crafted Audio, audio plug-in suites" width="100%">
-</p>
+# VSTCraft Audio Plugins
 
 Audio plugins (VST3 + CLAP) written in Rust with [nice-plug](https://codeberg.org/RustAudio/nice-plug), the community-maintained successor to nih-plug. The workspace holds several plugin **suites** (brands). They share DSP and GUI infrastructure, but each suite has its own identity, look and plugins.
 
-Tested in REAPER and FL Studio on Windows, Ableton Live on macOS, and AudioCraft (the ArtCraft project's DAW). See [Host compatibility](#host-compatibility) for the per-plugin test matrix.
+Tested in REAPER and FL Studio on Windows, Ableton Live on macOS, and AudioCraft (the ArtCraft project's DAW).
 
 ## Installing
 
@@ -130,71 +128,6 @@ Creative rhythm effects: a shaped multi-effect, tape-style half-speed and tape s
 | [**Audio Crew**](suites/audiocrew/README.md) | <a href="tools/manuals/screens/soundsculptor_hero.png"><img src="tools/manuals/screens/soundsculptor_hero.png" alt="SoundSculptor" width="360"></a> | [**SoundSculptor**](suites/audiocrew/plugins/soundsculptor) | Shaped multi-effect: twelve effects and two tools in a chain, moved by drawn waves and by the music, in up to three bands |
 |  | <a href="tools/manuals/screens/dragtime_hero.png"><img src="tools/manuals/screens/dragtime_hero.png" alt="DragTime" width="360"></a> | [**DragTime**](suites/audiocrew/plugins/dragtime) | Tape-style slowdown: half-speed, third-speed and slower, locked to the song |
 |  | <a href="tools/manuals/screens/powerdown_hero.png"><img src="tools/manuals/screens/powerdown_hero.png" alt="PowerDown" width="360"></a> | [**PowerDown**](suites/audiocrew/plugins/powerdown) | Tape stops, dives, stutters and backspins in time with the song |
-
-## Host compatibility
-
-`X` = working; `-` = not working; a blank cell = not tested yet.
-
-| Suite | Plugin | REAPER (Windows) | FL Studio (Windows) | Ableton Live (macOS) | AudioCraft (ArtCraft DAW) |
-|---|---|---|---|---|---|
-| FantasticPlugins | [Contour EQ](suites/fantastic/plugins/contour_eq) |  |  |  |  |
-| FantasticPlugins | [Taper](suites/fantastic/plugins/taper) |  |  |  |  |
-| FantasticPlugins | [Canopy](suites/fantastic/plugins/canopy) |  |  |  |  |
-| FantasticPlugins | [Shush](suites/fantastic/plugins/shush) |  |  |  |  |
-| FantasticPlugins | [Latch](suites/fantastic/plugins/latch) |  |  |  |  |
-| FantasticPlugins | [Kiln](suites/fantastic/plugins/kiln) |  |  |  |  |
-| FantasticPlugins | [Cellar](suites/fantastic/plugins/cellar) |  |  |  |  |
-| FantasticPlugins | [Terrace](suites/fantastic/plugins/terrace) |  |  |  |  |
-| FantasticPlugins | [Refrain](suites/fantastic/plugins/refrain) |  |  |  |  |
-| Breakers Audio | [B-Delay](suites/breakers/plugins/b_delay) |  |  |  |  |
-| Breakers Audio | [B-Reverb](suites/breakers/plugins/b_reverb) |  |  |  |  |
-| Breakers Audio | [B-Comp](suites/breakers/plugins/b_comp) |  |  |  |  |
-| Breakers Audio | [B-DeBreath](suites/breakers/plugins/b_debreath) |  |  |  |  |
-| Breakers Audio | [B-Harmony](suites/breakers/plugins/b_harmony) |  |  |  |  |
-| Breakers Audio | [B-Max2](suites/breakers/plugins/b_max2) |  |  |  |  |
-| Breakers Audio | [B-Max3](suites/breakers/plugins/b_max3) |  |  |  |  |
-| Breakers Audio | [B-Pitch](suites/breakers/plugins/b_pitch) |  |  |  |  |
-| Breakers Audio | [B-Pitch RT](suites/breakers/plugins/b_pitch_rt) |  |  |  |  |
-| Breakers Audio | [B-Stereo](suites/breakers/plugins/b_stereo) |  |  |  |  |
-| Breakers Audio | [B-Fader](suites/breakers/plugins/b_fader) |  |  |  |  |
-| Breakers Audio | [B-LUFS](suites/breakers/plugins/b_lufs) |  |  |  |  |
-| Breakers Audio | [B-Bender](suites/breakers/plugins/b_bender) |  |  |  |  |
-| Breakers Audio | [B-Double](suites/breakers/plugins/b_double) |  |  |  |  |
-| Breakers Audio | [C-Opto 2A](suites/breakers/plugins/c_opto_2a) |  |  |  |  |
-| Breakers Audio | [C-Opto 3A](suites/breakers/plugins/c_opto_3a) |  |  |  |  |
-| Breakers Audio | [C-FET 76](suites/breakers/plugins/c_fet_76) |  |  |  |  |
-| Breakers Audio | [C-Strip 4000E](suites/breakers/plugins/c_strip_4000e) |  |  |  |  |
-| Breakers Audio | [C-Bus 4000G](suites/breakers/plugins/c_bus_4000g) |  |  |  |  |
-| Breakers Audio | [V-Tape 15](suites/breakers/plugins/v_tape_15) |  |  |  |  |
-| Breakers Audio | [V-Mu 670](suites/breakers/plugins/v_mu_670) |  |  |  |  |
-| Breakers Audio | [V-PEQ 1A](suites/breakers/plugins/v_peq_1a) |  |  |  |  |
-| Breakers Audio | [V-Tape 37](suites/breakers/plugins/v_tape_37) |  |  |  |  |
-| Breakers Audio | [V-ADT 66](suites/breakers/plugins/v_adt_66) |  |  |  |  |
-| Breakers Audio | [V-Master 410](suites/breakers/plugins/v_master_410) |  |  |  |  |
-| Breakers Audio | [F-Vox](suites/breakers/plugins/f_vox) |  |  |  |  |
-| Breakers Audio | [F-Channel](suites/breakers/plugins/f_channel) |  |  |  |  |
-| Breakers Audio | [F-Comp](suites/breakers/plugins/f_comp) |  |  |  |  |
-| Breakers Audio | [S-Channel](suites/breakers/plugins/s_channel) |  |  |  |  |
-| Breakers Audio | [S-Vocals](suites/breakers/plugins/s_vocals) |  |  |  |  |
-| Breakers Audio | [S-Effects](suites/breakers/plugins/s_effects) |  |  |  |  |
-| Breakers Audio | [S-Tame](suites/breakers/plugins/s_tame) |  |  |  |  |
-| Breakers Audio | [S-Space](suites/breakers/plugins/s_space) |  |  |  |  |
-| Breakers Audio | [S-BigVocal](suites/breakers/plugins/s_bigvocal) |  |  |  |  |
-| Breakers Audio | [S-Stack](suites/breakers/plugins/s_stack) |  |  |  |  |
-| Breakers Audio | [G-Tube2](suites/breakers/plugins/g_tube2) |  |  |  |  |
-| Breakers Audio | [G-TubeMini](suites/breakers/plugins/g_tubemini) |  |  |  |  |
-| Breakers Audio | [G-DrumTrigger](suites/breakers/plugins/g_drumtrigger) |  |  |  |  |
-| Aldebaran Audio | [VocalPitch RT](suites/aldebaran/plugins/vocalpitch_rt) |  |  |  |  |
-| Aldebaran Audio | [VocalPitch Pro](suites/aldebaran/plugins/vocalpitch_pro) |  |  |  |  |
-| Aldebaran Audio | [KeySense](suites/aldebaran/plugins/keysense) |  |  |  |  |
-| Aldebaran Audio | [Chorale](suites/aldebaran/plugins/chorale) |  |  |  |  |
-| Aldebaran Audio | [Tandem](suites/aldebaran/plugins/tandem) |  |  |  |  |
-| Nucleon Audio | [Exosphere](suites/nucleon/plugins/exosphere) |  |  |  |  |
-| Nucleon Audio | [Shellac](suites/nucleon/plugins/shellac) |  |  |  |  |
-| Folkvang Audio | [EraVerb](suites/folkvang/plugins/eraverb) |  |  |  |  |
-| Audio Crew | [SoundSculptor](suites/audiocrew/plugins/soundsculptor) |  |  |  |  |
-| Audio Crew | [DragTime](suites/audiocrew/plugins/dragtime) |  |  |  |  |
-| Audio Crew | [PowerDown](suites/audiocrew/plugins/powerdown) |  |  |  |  |
 
 ## Layout
 
