@@ -12,8 +12,8 @@ desktop.ini
 /Reference Docs/
 
 # Generated user guides (rebuild with tools/manuals/build.py, published with releases).
-# The logos in Manuals/Images are sources and stay in the repo.
-/Manuals/**/*.pdf
+# The logos in manuals/images are sources and stay in the repo.
+/manuals/**/*.pdf
 
 # Private name list for the manual builder's name guard
 /tools/manuals/banned_names.txt

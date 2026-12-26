@@ -189,7 +189,7 @@ fail on Windows because the DLL is locked; close REAPER and FL Studio first.
 
 The user guide pipeline is separate from the plugin runtime. `tools/manuals/build.py` reads
 the guide content in `tools/manuals/content/`, screenshots in `tools/manuals/screens/` and
-factory preset definitions directly from `factory.rs`, then writes PDFs under `Manuals/`.
+factory preset definitions directly from `factory.rs`, then writes PDFs under `manuals/`.
 Generated PDFs are not committed. The name guard reads the private, ignored
 `tools/manuals/banned_names.txt` when present. Fonts and brand art have their own attribution
 and licence rules in [CLEAN-ROOM.md](CLEAN-ROOM.md) and [ATTRIBUTION.md](ATTRIBUTION.md).

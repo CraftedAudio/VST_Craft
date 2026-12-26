@@ -33,7 +33,7 @@ clean-room standard and takes precedence for provenance, assets and naming.
   `tools/release/manifest.py` writes the release `manifest.json`.
 - `Reference Docs/` (git-ignored): the maintainer-supplied reference manuals and behaviour
   specifications. They are inputs to clean-room work, not material to publish.
-- `Manuals/Images/`: brand art and logos, all rights reserved and not covered by the code
+- `manuals/images/`: brand art and logos, all rights reserved and not covered by the code
   licences.
 
 ## Hard rules
@@ -118,7 +118,7 @@ Do all of these unless the maintainer says otherwise:
 
 `suites/<suite>/` needs `suite.toml` (including `description`, shown by the installer), a kit
 crate, a `template/` and a README. Manual content and logos go under
-`Manuals/Images/<Suite>/`; those logos are the maintainer's brand art. Ask for the name, CLAP
+`manuals/images/<Suite>/`; those logos are the maintainer's brand art. Ask for the name, CLAP
 and VST3 prefixes and the look before starting.
 
 ## Changelog and documentation

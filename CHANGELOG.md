@@ -15,6 +15,12 @@ reconstructed from the tagged history and GitHub Releases.
 - README: replaced the duplicated directory tree with concise orientation bullets and links
   to the contributor documentation.
 
+### Changed
+
+- Normalized the generic documentation folders to `manuals/images`; brand subfolders keep
+  their names. The manual-builder README now describes all six suites and the bundled
+  open-licensed fonts, and the release examples use a neutral placeholder version.
+
 ## [0.3.0] - 2026-12-18
 
 ### Added

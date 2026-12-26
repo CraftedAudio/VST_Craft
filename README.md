@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="Manuals/Images/VST_Craft/VST_Craft%20Logos-png/VST_Craft%20README%20header.png" alt="VST_Craft: Crafted Audio, audio plug-in suites" width="100%">
+  <img src="manuals/images/VST_Craft/VST_Craft%20Logos-png/VST_Craft%20README%20header.png" alt="VST_Craft: Crafted Audio, audio plug-in suites" width="100%">
 </p>
 
 Audio plugins (VST3 + CLAP) written in Rust with [nice-plug](https://codeberg.org/RustAudio/nice-plug), the community-maintained successor to nih-plug. The workspace holds several plugin **suites** (brands). They share DSP and GUI infrastructure, but each suite has its own identity, look and plugins.
@@ -159,8 +159,8 @@ Creative rhythm effects: a shaped multi-effect, tape-style half-speed and tape s
   `[patch.crates-io]` in the workspace manifest.
 - `xtask/`, `tools/`: workspace automation, release-manifest generation and user-guide
   generation.
-- `Manuals/`: generated guides (PDFs are ignored by git) and the brand-art sources in
-  `Images/`.
+- `manuals/`: generated guides (PDFs are ignored by git) and the brand-art sources in
+  `images/`.
 
 - **Shared code** goes in `crates/`: anything two suites could use. Register new crates under `[workspace.dependencies]` in the root `Cargo.toml`.
 - **Suite code** goes in the suite's kit crate (`suites/<suite>/crates/<suite>_kit`): its identity and anything only its plugins share. A suite can have more kit crates in `suites/<suite>/crates/`.
@@ -197,7 +197,7 @@ On a Mac, `rustup target add x86_64-apple-darwin aarch64-apple-darwin`, then `ca
 
 ### Releases
 
-Releases are built on GitHub. First set the new version under `[workspace.package]` in `Cargo.toml` (hosts show it as the plugin version), commit and push. Then: Actions tab, **Release**, *Run workflow*, with the same version (e.g. `v0.2.0`); the run stops at once if the two don't match. It builds Windows, macOS and Linux (x86_64, glibc 2.35+) and the user guides, and attaches one zip per suite and platform (`Breakers-Audio-Windows-v0.2.0.zip`, `Breakers-Audio-macOS-v0.2.0.zip`, `Breakers-Audio-Linux-v0.2.0.zip`, ...) to a draft release, each sorted by suite and series with a `User Guides` folder. A `manifest.json` (written by `tools/release/manifest.py`) lists every suite with its description (from `suite.toml`), plugins, guides and downloads (size, SHA-256, URL), for an installer to read. Check the draft on the Releases page, then publish it. Turn off *Create a draft release* for a test build whose zips are only attached to the run.
+Releases are built on GitHub. First set the new version under `[workspace.package]` in `Cargo.toml` (hosts show it as the plugin version), commit and push. Then: Actions tab, **Release**, *Run workflow*, with the same version (for example `v1.2.3`); the run stops at once if the two don't match. It builds Windows, macOS and Linux (x86_64, glibc 2.35+) and the user guides, and attaches one zip per suite and platform (`Breakers-Audio-Windows-v1.2.3.zip`, `Breakers-Audio-macOS-v1.2.3.zip`, `Breakers-Audio-Linux-v1.2.3.zip`, ...) to a draft release, each sorted by suite and series with a `User Guides` folder. A `manifest.json` (written by `tools/release/manifest.py`) lists every suite with its description (from `suite.toml`), plugins, guides and downloads (size, SHA-256, URL), for an installer to read. Check the draft on the Releases page, then publish it. Turn off *Create a draft release* for a test build whose zips are only attached to the run.
 
 `rust-toolchain.toml` pins the Rust version, so local and release builds use the same compiler.
 
@@ -256,4 +256,4 @@ The patched crates in `vendor/` keep their own licenses: baseview and egui-basev
 
 ### Brand names and logos
 
-The licenses above cover the source code only. They do not cover the brand names (Crafted Audio, VST_Craft, Breakers Audio, FantasticPlugins, Nucleon Audio, Aldebaran Audio, Folkvang Audio, Audio Crew and the plugin names) or the logos and brand art: the files in `Manuals/Images/` and in the suites' `art/` folders, and the logos the editors draw. All rights to them are reserved. You may build and use the plugins as they are, but if you distribute modified versions, replace the names and logos with your own.
+The licenses above cover the source code only. They do not cover the brand names (Crafted Audio, VST_Craft, Breakers Audio, FantasticPlugins, Nucleon Audio, Aldebaran Audio, Folkvang Audio, Audio Crew and the plugin names) or the logos and brand art: the files in `manuals/images/` and in the suites' `art/` folders, and the logos the editors draw. All rights to them are reserved. You may build and use the plugins as they are, but if you distribute modified versions, replace the names and logos with your own.
