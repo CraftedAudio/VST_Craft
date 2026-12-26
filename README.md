@@ -4,30 +4,11 @@
 
 Audio plugins (VST3 + CLAP) written in Rust with [nice-plug](https://codeberg.org/RustAudio/nice-plug), the community-maintained successor to nih-plug. The workspace holds several plugin **suites** (brands). They share DSP and GUI infrastructure, but each suite has its own identity, look and plugins.
 
-Tested in REAPER and FL Studio on Windows, Ableton Live on macOS, and AudioCraft (the ArtCraft project's DAW).
+Tested in REAPER and FL Studio on Windows, Ableton Live on macOS, and AudioCraft (the ArtCraft project's DAW). See [Host compatibility](#host-compatibility) for the per-plugin test matrix.
 
 ## Installing
 
 **Use the [VST_Craft Installer](https://github.com/CraftedAudio/VST_Craft_Installer)** (recommended). It installs any or all of the suites, keeps them up to date, and offers new suites and plugins as they are released. It puts the VST3 and CLAP plugins and the PDF user guides in the standard folders (or folders you pick), checks every download against the release's SHA-256, and removes a suite cleanly when you no longer want it. It also updates itself.
-
-1. Download the installer for your system from its [latest release](https://github.com/CraftedAudio/VST_Craft_Installer/releases/latest): `VST_Craft-Installer-Windows-x64.zip` or `VST_Craft-Installer-macOS.zip`.
-2. **Windows:** unzip it and run `VST_Craft Installer.exe`, then approve the administrator prompt (the plugin folders are under `Program Files`). The installer isn't code-signed, so the first time Windows may show **"Windows protected your PC"**: click **More info**, check the app is `VST_Craft Installer.exe`, then **Run anyway**.
-   **macOS:** unzip it and open `VST_Craft Installer.app`. It's not notarized, so the first time approve it under **System Settings > Privacy & Security > Open Anyway**.
-3. Let it install itself when it offers (Windows: Program Files with a Start menu shortcut; macOS: Applications). That keeps it updating itself in place, and you can delete the download.
-4. Close your DAWs, then click **Install** on the suites you want, or **Install all new**.
-5. Later, open the installer from the Start menu or Applications: it shows **Update all** when new versions are out and lists new suites ready to install. Rescan plugins in your DAW afterwards.
-
-To install by hand instead, download the suite zips from this repo's [Releases](https://github.com/CraftedAudio/VST_Craft/releases) and copy the `.vst3` and `.clap` files to your plugin folders. You'll need to check for updates yourself. If you switch to the installer later, it removes copies placed directly in the VST3 or CLAP folder, so hosts don't list them twice.
-
-### Pro Tools
-
-Pro Tools loads only AAX plugins, and these plugins come as VST3 and CLAP only. To use them in Pro Tools, load the VST3 versions inside a host plugin. [Plugin Buddy](https://www.modalics.com/products/plugin-buddy-free) from Modalics is free (a free account is needed to download it), runs as an AAX plugin on Windows and macOS, and hosts chains of VST3 effects and instruments:
-
-1. Install the plugins as above, then install Plugin Buddy.
-2. In Pro Tools, insert **Plugin Buddy** on a track.
-3. In Plugin Buddy, scan for plugins and load the one you want.
-
-This route isn't tested by us. Report problems in [Issues](https://github.com/CraftedAudio/VST_Craft/issues).
 
 ## Clean-room development
 
@@ -149,6 +130,71 @@ Creative rhythm effects: a shaped multi-effect, tape-style half-speed and tape s
 | [**Audio Crew**](suites/audiocrew/README.md) | <a href="tools/manuals/screens/soundsculptor_hero.png"><img src="tools/manuals/screens/soundsculptor_hero.png" alt="SoundSculptor" width="360"></a> | [**SoundSculptor**](suites/audiocrew/plugins/soundsculptor) | Shaped multi-effect: twelve effects and two tools in a chain, moved by drawn waves and by the music, in up to three bands |
 |  | <a href="tools/manuals/screens/dragtime_hero.png"><img src="tools/manuals/screens/dragtime_hero.png" alt="DragTime" width="360"></a> | [**DragTime**](suites/audiocrew/plugins/dragtime) | Tape-style slowdown: half-speed, third-speed and slower, locked to the song |
 |  | <a href="tools/manuals/screens/powerdown_hero.png"><img src="tools/manuals/screens/powerdown_hero.png" alt="PowerDown" width="360"></a> | [**PowerDown**](suites/audiocrew/plugins/powerdown) | Tape stops, dives, stutters and backspins in time with the song |
+
+## Host compatibility
+
+`X` = working; `-` = not working; a blank cell = not tested yet.
+
+| Suite | Plugin | REAPER (Windows) | FL Studio (Windows) | Ableton Live (macOS) | AudioCraft (ArtCraft DAW) |
+|---|---|---|---|---|---|
+| FantasticPlugins | [Contour EQ](suites/fantastic/plugins/contour_eq) |  |  |  |  |
+| FantasticPlugins | [Taper](suites/fantastic/plugins/taper) |  |  |  |  |
+| FantasticPlugins | [Canopy](suites/fantastic/plugins/canopy) |  |  |  |  |
+| FantasticPlugins | [Shush](suites/fantastic/plugins/shush) |  |  |  |  |
+| FantasticPlugins | [Latch](suites/fantastic/plugins/latch) |  |  |  |  |
+| FantasticPlugins | [Kiln](suites/fantastic/plugins/kiln) |  |  |  |  |
+| FantasticPlugins | [Cellar](suites/fantastic/plugins/cellar) |  |  |  |  |
+| FantasticPlugins | [Terrace](suites/fantastic/plugins/terrace) |  |  |  |  |
+| FantasticPlugins | [Refrain](suites/fantastic/plugins/refrain) |  |  |  |  |
+| Breakers Audio | [B-Delay](suites/breakers/plugins/b_delay) |  |  |  |  |
+| Breakers Audio | [B-Reverb](suites/breakers/plugins/b_reverb) |  |  |  |  |
+| Breakers Audio | [B-Comp](suites/breakers/plugins/b_comp) |  |  |  |  |
+| Breakers Audio | [B-DeBreath](suites/breakers/plugins/b_debreath) |  |  |  |  |
+| Breakers Audio | [B-Harmony](suites/breakers/plugins/b_harmony) |  |  |  |  |
+| Breakers Audio | [B-Max2](suites/breakers/plugins/b_max2) |  |  |  |  |
+| Breakers Audio | [B-Max3](suites/breakers/plugins/b_max3) |  |  |  |  |
+| Breakers Audio | [B-Pitch](suites/breakers/plugins/b_pitch) |  |  |  |  |
+| Breakers Audio | [B-Pitch RT](suites/breakers/plugins/b_pitch_rt) |  |  |  |  |
+| Breakers Audio | [B-Stereo](suites/breakers/plugins/b_stereo) |  |  |  |  |
+| Breakers Audio | [B-Fader](suites/breakers/plugins/b_fader) |  |  |  |  |
+| Breakers Audio | [B-LUFS](suites/breakers/plugins/b_lufs) |  |  |  |  |
+| Breakers Audio | [B-Bender](suites/breakers/plugins/b_bender) |  |  |  |  |
+| Breakers Audio | [B-Double](suites/breakers/plugins/b_double) |  |  |  |  |
+| Breakers Audio | [C-Opto 2A](suites/breakers/plugins/c_opto_2a) |  |  |  |  |
+| Breakers Audio | [C-Opto 3A](suites/breakers/plugins/c_opto_3a) |  |  |  |  |
+| Breakers Audio | [C-FET 76](suites/breakers/plugins/c_fet_76) |  |  |  |  |
+| Breakers Audio | [C-Strip 4000E](suites/breakers/plugins/c_strip_4000e) |  |  |  |  |
+| Breakers Audio | [C-Bus 4000G](suites/breakers/plugins/c_bus_4000g) |  |  |  |  |
+| Breakers Audio | [V-Tape 15](suites/breakers/plugins/v_tape_15) |  |  |  |  |
+| Breakers Audio | [V-Mu 670](suites/breakers/plugins/v_mu_670) |  |  |  |  |
+| Breakers Audio | [V-PEQ 1A](suites/breakers/plugins/v_peq_1a) |  |  |  |  |
+| Breakers Audio | [V-Tape 37](suites/breakers/plugins/v_tape_37) |  |  |  |  |
+| Breakers Audio | [V-ADT 66](suites/breakers/plugins/v_adt_66) |  |  |  |  |
+| Breakers Audio | [V-Master 410](suites/breakers/plugins/v_master_410) |  |  |  |  |
+| Breakers Audio | [F-Vox](suites/breakers/plugins/f_vox) |  |  |  |  |
+| Breakers Audio | [F-Channel](suites/breakers/plugins/f_channel) |  |  |  |  |
+| Breakers Audio | [F-Comp](suites/breakers/plugins/f_comp) |  |  |  |  |
+| Breakers Audio | [S-Channel](suites/breakers/plugins/s_channel) |  |  |  |  |
+| Breakers Audio | [S-Vocals](suites/breakers/plugins/s_vocals) |  |  |  |  |
+| Breakers Audio | [S-Effects](suites/breakers/plugins/s_effects) |  |  |  |  |
+| Breakers Audio | [S-Tame](suites/breakers/plugins/s_tame) |  |  |  |  |
+| Breakers Audio | [S-Space](suites/breakers/plugins/s_space) |  |  |  |  |
+| Breakers Audio | [S-BigVocal](suites/breakers/plugins/s_bigvocal) |  |  |  |  |
+| Breakers Audio | [S-Stack](suites/breakers/plugins/s_stack) |  |  |  |  |
+| Breakers Audio | [G-Tube2](suites/breakers/plugins/g_tube2) |  |  |  |  |
+| Breakers Audio | [G-TubeMini](suites/breakers/plugins/g_tubemini) |  |  |  |  |
+| Breakers Audio | [G-DrumTrigger](suites/breakers/plugins/g_drumtrigger) |  |  |  |  |
+| Aldebaran Audio | [VocalPitch RT](suites/aldebaran/plugins/vocalpitch_rt) |  |  |  |  |
+| Aldebaran Audio | [VocalPitch Pro](suites/aldebaran/plugins/vocalpitch_pro) |  |  |  |  |
+| Aldebaran Audio | [KeySense](suites/aldebaran/plugins/keysense) |  |  |  |  |
+| Aldebaran Audio | [Chorale](suites/aldebaran/plugins/chorale) |  |  |  |  |
+| Aldebaran Audio | [Tandem](suites/aldebaran/plugins/tandem) |  |  |  |  |
+| Nucleon Audio | [Exosphere](suites/nucleon/plugins/exosphere) |  |  |  |  |
+| Nucleon Audio | [Shellac](suites/nucleon/plugins/shellac) |  |  |  |  |
+| Folkvang Audio | [EraVerb](suites/folkvang/plugins/eraverb) |  |  |  |  |
+| Audio Crew | [SoundSculptor](suites/audiocrew/plugins/soundsculptor) |  |  |  |  |
+| Audio Crew | [DragTime](suites/audiocrew/plugins/dragtime) |  |  |  |  |
+| Audio Crew | [PowerDown](suites/audiocrew/plugins/powerdown) |  |  |  |  |
 
 ## Layout
 
