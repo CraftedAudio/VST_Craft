@@ -17,6 +17,9 @@ reconstructed from the tagged history and GitHub Releases.
 
 ### Changed
 
+- Workspace tooling: `xtask` is now the default member, so `cargo run` lists the suites and
+  plugins instead of failing on ambiguous binaries, and bare `cargo build` or `cargo test`
+  stays on the tooling. Use the explicit `-p <crate>` or `--workspace` scopes for plugins.
 - Normalized the generic documentation folders to `manuals/images`; brand subfolders keep
   their names. The manual-builder README now describes all six suites and the bundled
   open-licensed fonts, and the release examples use a neutral placeholder version.

@@ -172,8 +172,16 @@ model, vendored layers and release pipeline.
 ## Building
 
 ```powershell
-# List the suites and their plugins
+# List the suites and their plugins. `xtask` is the default workspace member, so a bare
+# `cargo run` does the same without building a plugin.
 cargo xtask suites
+
+# Check or build one plugin without compiling the other suites.
+cargo check -p contour_eq
+cargo build -p contour_eq --release
+
+# Build every plugin. Bare `cargo build` builds only the workspace tool.
+cargo build --workspace --release
 
 # Bundle one plugin, several, a whole suite, or every suite. Output is sorted into
 # target/bundled/<Suite>/<Series>/ (Breakers Audio has series; the other suites don't)
@@ -182,7 +190,7 @@ cargo xtask bundle -p contour_eq -p taper --release
 cargo xtask bundle-suite fantastic --release
 cargo xtask bundle-suite all --release
 
-# Run all tests
+# Run all tests. Bare `cargo test` covers only the workspace tool.
 cargo test --workspace
 
 # Run a plugin as a standalone app (no DAW needed). `--backend dummy` needs no audio device.

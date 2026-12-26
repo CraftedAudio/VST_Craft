@@ -187,6 +187,11 @@ After a bundle it moves the artifacts into `target/bundled/<Suite>/<Series>/` ac
 suite name and the plugin's series constant. Bundling while a host has a plugin loaded can
 fail on Windows because the DLL is locked; close REAPER and FL Studio first.
 
+`xtask` is the workspace's default member. At the root, `cargo run` with no arguments prints the
+suite and plugin list, and bare `cargo build` or `cargo test` stays on the tooling instead of
+compiling every plugin. Use `-p <crate>` for one plugin or `--workspace` for all of them. This
+is ordinary Cargo workspace configuration and behaves the same on Windows, macOS and Linux.
+
 The user guide pipeline is separate from the plugin runtime. `tools/manuals/build.py` reads
 the guide content in `tools/manuals/content/`, screenshots in `tools/manuals/screens/` and
 factory preset definitions directly from `factory.rs`, then writes PDFs under `manuals/`.

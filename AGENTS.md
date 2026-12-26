@@ -27,8 +27,10 @@ clean-room standard and takes precedence for provenance, assets and naming.
   `PATCHED.md`. Keep the `[patch.crates-io]` entries and re-apply the patches when upgrading
   those crates.
 - `xtask/`: `cargo xtask suites`, `new <suite> "<Name>"`, `rename <crate> "<New Name>"`, and
-  `bundle-suite <suite|all> --release [--universal]`. Bundles land sorted in
-  `target/bundled/<Suite>/<Series>/`.
+  `bundle-suite <suite|all> --release [--universal]`. It is the workspace's default member:
+  `cargo run` with no arguments lists the suites, while bare `cargo build` and `cargo test`
+  stay on the tooling. Use `-p <crate>` for one plugin or `--workspace` for all. Bundles land
+  sorted in `target/bundled/<Suite>/<Series>/`.
 - `tools/manuals/`: `build.py` makes the PDF user guides (see its README).
   `tools/release/manifest.py` writes the release `manifest.json`.
 - `Reference Docs/` (git-ignored): the maintainer-supplied reference manuals and behaviour
