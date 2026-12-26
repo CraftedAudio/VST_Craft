@@ -3,7 +3,7 @@
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119 and RFC 8174.
 
 These rules apply to every suite, plugin, shared crate, tool and user guide in this repository.
-`CLAUDE.md` carries the short form for agents. A plugin that is modeled on another product is
+`AGENTS.md` carries the short form for agents. A plugin that is modeled on another product is
 called "the original design" everywhere below and everywhere in the project. Changing a rule
 needs a commit that changes this file and says why.
 
