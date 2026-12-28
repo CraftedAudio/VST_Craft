@@ -16,7 +16,7 @@ Creative and modulation effects. CLAP IDs start with `com.audiocrew`, VST3 class
 - `crates/audiocrew_kit`: suite identity, the navy theme with an accent per module
   (`theme::Palette`, `brand`, `accents`), the brand artwork (`mark`: the Icon mark and the
   Primary logo's wordmark as an alpha mask, compiled in from `art/`, which holds plugin-sized
-  copies of the files in `Manuals/Images/Audio Crew`; regenerate `art/` if the brand files
+  copies of the files in `manuals/images/Audio Crew`; regenerate `art/` if the brand files
   change), and widgets drawn into rectangles with a scale factor (knob, slider, group,
   segmented switch, button).
 - `crates/audiocrew_dsp`: signal processing, free of nice-plug. `sculpt` is SoundSculptor's
@@ -60,7 +60,7 @@ Shaped multi-effect (`com.audiocrew.soundsculptor`, VST3 `AudioCrwSculpt01`), bu
 - CPU at 48 kHz: 0.2 to 1.3 % per module, all 14 about 7 % (20 % with three bands each).
 - Debug builds: `FP_TEST_SIGNAL` (drum loop input), `FP_PRESET`, `FP_SELECT=<module key>`,
   `FP_PARAMS`, `FP_SHOT=select|trigger|midi|menu|guide`.
-- Guide: `Manuals/Audio Crew/SoundSculptor User Guide.pdf`.
+- Guide: `manuals/Audio Crew/SoundSculptor User Guide.pdf`.
 
 ### DragTime
 
@@ -80,7 +80,7 @@ built 2026-11-23 from the original design of a half-speed plugin. Engine:
   (Off/Beat/Bar). Presets don't change Power.
 - 48 s buffer (8 bars at 40 BPM). Debug: `FP_TEST_SIGNAL` (drum loop with a running
   transport), `FP_PRESET`, `FP_PARAMS`, `FP_SHOT=help`.
-- Guide: `Manuals/Audio Crew/DragTime User Guide.pdf`.
+- Guide: `manuals/Audio Crew/DragTime User Guide.pdf`.
 
 ### PowerDown
 
@@ -105,7 +105,7 @@ built 2026-11-23 from the original design of a tape-stop plugin. Engine:
   about 40 s; past it the output fades out with a message until Pitch is back at 100 %.
 - CPU at 48 kHz: 0.3 to 0.5 % of one core. Debug: `FP_TEST_SIGNAL`, `FP_PRESET`,
   `FP_PARAMS`, `FP_SHOT=help`.
-- Guide: `Manuals/Audio Crew/PowerDown User Guide.pdf`.
+- Guide: `manuals/Audio Crew/PowerDown User Guide.pdf`.
 
 Typed percentages in all three plugins go through `audiocrew_kit::parse_pct` (plain values,
 with or without the % sign).

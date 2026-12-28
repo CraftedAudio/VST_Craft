@@ -14,7 +14,7 @@ with `Folkvng`, and user files live in `Documents\Folkvang Audio`.
 - `crates/folkvang_kit`: suite identity, run-time themes (`theme::Palette`: an Era palette per era,
   plus plain Light and Dark), the brand artwork (`mark`: the Icon mark and the Primary logo's
   wordmark, compiled in from `art/`, which holds plugin-sized copies of the files in
-  `Manuals/Images/Folkvang Audio`; the wordmark is an alpha mask tinted to the theme; regenerate
+  `manuals/images/Folkvang Audio`; the wordmark is an alpha mask tinted to the theme; regenerate
   `art/` if the brand files change), and a widget set drawn into
   rectangles with a scale factor (`widgets`: knob with label above and value below, group frame,
   segmented switch, button).

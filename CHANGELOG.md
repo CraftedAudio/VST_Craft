@@ -1,0 +1,89 @@
+# Changelog
+
+Notable, user-visible changes to VST Craft. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and releases use the `vMAJOR.MINOR.PATCH`
+tags shown on GitHub. This file begins with the changes after `v0.3.0`; earlier sections are
+reconstructed from the tagged history and GitHub Releases.
+
+## [Unreleased]
+
+### Added
+
+- Root contributor documentation: `AGENTS.md` as the working agreement for coding agents,
+  `CLAUDE.md` as a pointer to it, `ARCHITECTURE.md` for the workspace design, and this
+  changelog.
+- README: replaced the duplicated directory tree with concise orientation bullets and links
+  to the contributor documentation.
+
+### Changed
+
+- Workspace tooling: `xtask` is now the default member, so `cargo run` lists the suites and
+  plugins instead of failing on ambiguous binaries, and bare `cargo build` or `cargo test`
+  stays on the tooling. Use the explicit `-p <crate>` or `--workspace` scopes for plugins.
+- Normalized the generic documentation folders to `manuals/images`; brand subfolders keep
+  their names. The manual-builder README now describes all six suites and the bundled
+  open-licensed fonts, and the release examples use a neutral placeholder version.
+
+## [0.3.0] - 2026-12-18
+
+### Added
+
+- Linux releases: x86_64 bundles for glibc 2.35 and newer, per-suite Linux zips and Linux
+  entries in `manifest.json`.
+- Contour EQ: a 24-band Spectral Weighting EQ with a smooth analyzer and a dedicated Spectral
+  panel.
+- Contour EQ: spectral sidechain ducking and resonance suppression.
+
+### Fixed
+
+- S-Channel: corrected the reported latency with the limiter off; it was one sample short.
+- G-DrumTrigger: sample collection and preset path handling on Linux, including preservation
+  of collected files' modification dates.
+- Host wrappers: hardened CLAP/VST3 auxiliary-bus bounds, audio buffer access, and CLAP
+  parameter, GUI, track-info and state handling.
+
+## [0.2.0] - 2026-12-07
+
+### Added
+
+- S-Effects, a Session Series effects unit with six processing faders, three colours per
+  effect, Direct, Duck, echo throws and metering.
+- G-DrumTrigger: pre-hit layers with reverse, stretch, pitch, fades, offset, level, pan and
+  phase controls, eight built-in pre-hit sounds, and pre-hit samples carried in presets and
+  sessions.
+- G-DrumTrigger: loading of WAV files that contain Ogg Vorbis audio.
+- Contour EQ: per-band coloured curves with glow fills, per-band Tape/Tube/Transistor/Sheen
+  saturation, and M/S Blend placement with mid/side balance and side frequency and gain
+  offsets.
+- `manifest.json` in release artifacts, for the VST_Craft Installer.
+- Installer-based installation instructions, plus the clean-room policy, attribution ledger
+  and open-licensed guide fonts.
+
+### Changed
+
+- C-FET 76: feedback sidechain, two-stage release and 4× oversampling, with retuned factory
+  presets.
+- Pitch processing: pitch readings now land close to the audio they describe, PSOLA marks are
+  re-placed after voice onsets, note choice follows short gaps faster, and S-Stack moves pitch
+  and formants through the shared engine.
+- EraVerb: reduced high-frequency noise in the 70s and 80s colours.
+
+### Fixed
+
+- Pitch processing: octave-up errors and unwanted pitch shifting of consonant noise.
+- Contour EQ: Solo now holds until the mouse button is released, and dragging a band while
+  soloing starts from the pointer's current position.
+
+## [0.1.0] - 2026-11-28
+
+### Added
+
+- First public release: 57 VST3 and CLAP plugins in six suites (FantasticPlugins, Breakers
+  Audio, Aldebaran Audio, Nucleon Audio, Folkvang Audio and Audio Crew).
+- The shared DSP, GUI, modulation and tuning crates; suite templates; `xtask` scaffolding and
+  bundling commands; the user-guide generator; and the Windows/macOS release workflow.
+
+[Unreleased]: https://github.com/CraftedAudio/VST_Craft/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/CraftedAudio/VST_Craft/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/CraftedAudio/VST_Craft/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/CraftedAudio/VST_Craft/releases/tag/v0.1.0

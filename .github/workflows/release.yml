@@ -3,12 +3,12 @@
 # Builds every plugin for Windows, macOS (universal: Intel + Apple Silicon) and Linux (x86_64,
 # glibc 2.35+) and the PDF user guides, then packs one zip per suite and platform, sorted like a local build:
 #
-#   Breakers-Audio-Windows-v0.2.0.zip
+#   Breakers-Audio-Windows-v1.2.3.zip
 #     Breakers Audio/Vintage Series/V-Tape 37.vst3, V-Tape 37.clap, ...
 #     Breakers Audio/User Guides/V-Tape 37 User Guide.pdf, ...
-#   Breakers-Audio-macOS-v0.2.0.zip
+#   Breakers-Audio-macOS-v1.2.3.zip
 #     (the same, with the macOS bundles)
-#   Breakers-Audio-Linux-v0.2.0.zip
+#   Breakers-Audio-Linux-v1.2.3.zip
 #     (the same, with the Linux bundles)
 #
 # Also attached: manifest.json (tools/release/manifest.py), listing every suite with its plugins,
@@ -27,7 +27,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version tag, e.g. v0.2.0
+        description: Version tag, e.g. v1.2.3
         required: true
         type: string
       suite:
@@ -88,7 +88,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: guides
-          path: Manuals/**/*.pdf
+          path: manuals/**/*.pdf
           if-no-files-found: error
 
   windows:
@@ -201,7 +201,7 @@ jobs:
             esac
             for dir in "$root"/*/; do
               suite=$(basename "$dir")
-              # Guides are in Manuals/<suite>, or Manuals/Breakers for "Breakers Audio"
+              # Guides are in manuals/<suite>, or manuals/Breakers for "Breakers Audio"
               guides="in/guides/$suite"
               [ -d "$guides" ] || guides="in/guides/${suite% Audio}"
               if [ -d "$guides" ]; then

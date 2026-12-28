@@ -1,5 +1,5 @@
 //! The Audio Crew logo artwork, compiled into the plugins from the brand files in
-//! `Manuals/Images/Audio Crew` (`art/` holds plugin-sized copies):
+//! `manuals/images/Audio Crew` (`art/` holds plugin-sized copies):
 //! - `icon_mark.png`: the Icon mark's rounded card, with transparent corners;
 //! - `wordmark.png`: the "audio crew" lettering of the Primary logo as a white alpha mask,
 //!   tinted when drawn.

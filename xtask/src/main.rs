@@ -1,6 +1,7 @@
 //! Workspace tasks.
 //!
-//! - `cargo xtask suites` lists the suites and their plugins
+//! - `cargo run` from the workspace root, or `cargo xtask` with no arguments, lists the suites
+//!   and their plugins (`cargo xtask suites` is the explicit form)
 //! - `cargo xtask new <suite> "<Plugin Name>"` creates a plugin in a suite from the suite's
 //!   template (`suites/<suite>/template`), with unique CLAP and VST3 IDs and a bundler entry
 //! - `cargo xtask rename <plugin crate> "<New Name>"` renames an unreleased plugin (crate, folder,
@@ -24,7 +25,7 @@ use std::path::{Path, PathBuf};
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
-        Some("suites") => {
+        None | Some("suites") => {
             nice_plug_xtask::chdir_workspace_root()?;
             list_suites()
         }
@@ -513,6 +514,6 @@ mod tests {
         let long = vst3_id("Breakers", "OptoLevelingAmp", &[]);
         assert_eq!(long.len(), 16);
         assert!(long.starts_with("BreakersOpto"));
-        assert_ne!(long, vst3_id("Breakers", "OptoLevelingAmp", &[long.clone()]));
+        assert_ne!(long, vst3_id("Breakers", "OptoLevelingAmp", std::slice::from_ref(&long)));
     }
 }

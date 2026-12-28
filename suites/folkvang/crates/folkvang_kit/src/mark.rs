@@ -1,5 +1,5 @@
 //! The Folkvang Audio logo artwork, compiled into the plugins from the brand files in
-//! `Manuals/Images/Folkvang Audio` (`art/` holds plugin-sized copies):
+//! `manuals/images/Folkvang Audio` (`art/` holds plugin-sized copies):
 //! - `icon_mark.png`: the Icon mark's disc, with transparent corners;
 //! - `wordmark.png`: the "FOLKVANG AUDIO" wordmark of the Primary logo as a white alpha mask,
 //!   tinted to the theme's text color so it reads on dark and light panels.

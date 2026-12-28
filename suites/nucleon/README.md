@@ -13,11 +13,11 @@ Mastering tools in a dark, analyzer-centered style: large spectrum displays, cya
 | <a href="../../tools/manuals/screens/exosphere_hero.png"><img src="../../tools/manuals/screens/exosphere_hero.png" alt="Exosphere" width="360"></a> | **Exosphere** (`plugins/exosphere`) | Mastering suite: a reorderable chain of up to 21 modules, an assistant (Navigator), reference tracks, codec preview, dither and full metering |
 | <a href="../../tools/manuals/screens/shellac_hero.png"><img src="../../tools/manuals/screens/shellac_hero.png" alt="Shellac" width="360"></a> | **Shellac** (`plugins/shellac`) | Record player emulator: decade, RPM, spindown, lo-fi sampler, wear, mechanical and electrical noise, dust, scratches and warp |
 
-The processing and panels are original designs. In debug builds, `FP_TEST_SIGNAL=1` feeds the standalone a test signal and `FP_ALL_MODULES=1` starts it with every module in the chain, and `FP_PRESET="<factory preset name>"` with that chain loaded. The user guide is `Manuals/Nucleon Audio/Exosphere User Guide.pdf` (source: `tools/manuals/content/nucleon/exosphere.py`).
+The processing and panels are original designs. In debug builds, `FP_TEST_SIGNAL=1` feeds the standalone a test signal and `FP_ALL_MODULES=1` starts it with every module in the chain, and `FP_PRESET="<factory preset name>"` with that chain loaded. The user guide is `manuals/Nucleon Audio/Exosphere User Guide.pdf` (source: `tools/manuals/content/nucleon/exosphere.py`).
 
 ## Shellac
 
-DSP in `crates/nucleon_dsp/src/vinyl.rs`; user guide `Manuals/Nucleon Audio/Shellac User Guide.pdf` (source `tools/manuals/content/nucleon/shellac.py`, which supplies its own header rows to `build.py`).
+DSP in `crates/nucleon_dsp/src/vinyl.rs`; user guide `manuals/Nucleon Audio/Shellac User Guide.pdf` (source `tools/manuals/content/nucleon/shellac.py`, which supplies its own header rows to `build.py`).
 
 - **Chain**: input gain → Wear → platter (warp and spindown) → + dust and scratches → Decade → + mechanical and electrical noise → Lo-fi → mono → output gain
 - **Decade** (1930-2000): frequency response only, high-pass/low-pass Butterworth sections (2nd or 4th order) and one bell per decade (1930: 180 Hz-4 kHz, +5 dB at 1.8 kHz; 2000: 12 Hz-19 kHz). The stereo image is never narrowed; only the Mono switch sums it. Changes crossfade over 30 ms

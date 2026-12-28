@@ -1,4 +1,4 @@
-"""Builds the plugin user guides (PDF) in Manuals/<Suite>/.
+"""Builds the plugin user guides (PDF) in manuals/<Suite>/.
 
 Each manual's text lives in content/<suite>/<crate>.py as a MANUAL dictionary; this script lays
 them out the same way: cover, contents, introduction, what sets the plugin apart, quick start,
@@ -44,7 +44,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SCREENS = HERE / "screens"
 CACHE = HERE / ".cache"
-IMAGES = ROOT / "Manuals" / "Images"
+IMAGES = ROOT / "manuals" / "images"
 PAGE_W, PAGE_H = letter
 MARGIN = 0.75 * inch
 CONTENT_W = PAGE_W - 2 * MARGIN
@@ -204,7 +204,7 @@ def content_crop(region):
 
 
 def drawn_lockup(key, rgb):
-    """The lockup of a series that isn't on the series sheet. A file in Manuals/Images/Breakers
+    """The lockup of a series that isn't on the series sheet. A file in manuals/images/Breakers
     with the series name (e.g. "Florence") in its name is used when there is one; until then a
     stand-in is drawn from the series sheet: a card's icon and rule recolored to the series
     color, with the series name in the sheet's style."""
@@ -1054,7 +1054,7 @@ class Manual:
         raise ValueError(kind)
 
     def build(self):
-        out_dir = ROOT / "Manuals" / self.suite["folder"]
+        out_dir = ROOT / "manuals" / self.suite["folder"]
         out_dir.mkdir(parents=True, exist_ok=True)
         path = out_dir / f"{self.d['name']} User Guide.pdf"
         doc = ManualDoc(str(path), self)

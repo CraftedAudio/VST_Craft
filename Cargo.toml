@@ -9,6 +9,11 @@ members = [
     "xtask",
 ]
 
+# xtask is the workspace entry point. Bare `cargo run` lists the suites, and bare `cargo build`
+# or `cargo test` stay on the tooling instead of building every plugin. Use `-p <crate>` for one
+# plugin or `--workspace` for all of them.
+default-members = ["xtask"]
+
 # Shared metadata that every crate can inherit with `version.workspace = true`, etc.
 [workspace.package]
 version = "0.3.0"

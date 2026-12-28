@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="Manuals/Images/VST_Craft/VST_Craft%20Logos-png/VST_Craft%20README%20header.png" alt="VST_Craft: Crafted Audio, audio plug-in suites" width="100%">
+  <img src="manuals/images/VST_Craft/VST_Craft%20Logos-png/VST_Craft%20README%20header.png" alt="VST_Craft: Crafted Audio, audio plug-in suites" width="100%">
 </p>
 
 Audio plugins (VST3 + CLAP) written in Rust with [nice-plug](https://codeberg.org/RustAudio/nice-plug), the community-maintained successor to nih-plug. The workspace holds several plugin **suites** (brands). They share DSP and GUI infrastructure, but each suite has its own identity, look and plugins.
@@ -9,15 +9,6 @@ Tested in REAPER and FL Studio on Windows, Ableton Live on macOS, and AudioCraft
 ## Installing
 
 **Use the [VST_Craft Installer](https://github.com/CraftedAudio/VST_Craft_Installer)** (recommended). It installs any or all of the suites, keeps them up to date, and offers new suites and plugins as they are released. It puts the VST3 and CLAP plugins and the PDF user guides in the standard folders (or folders you pick), checks every download against the release's SHA-256, and removes a suite cleanly when you no longer want it. It also updates itself.
-
-1. Download the installer for your system from its [latest release](https://github.com/CraftedAudio/VST_Craft_Installer/releases/latest): `VST_Craft-Installer-Windows-x64.zip` or `VST_Craft-Installer-macOS.zip`.
-2. **Windows:** unzip it and run `VST_Craft Installer.exe`, then approve the administrator prompt (the plugin folders are under `Program Files`). The installer isn't code-signed, so the first time Windows may show **"Windows protected your PC"**: click **More info**, check the app is `VST_Craft Installer.exe`, then **Run anyway**.
-   **macOS:** unzip it and open `VST_Craft Installer.app`. It's not notarized, so the first time approve it under **System Settings > Privacy & Security > Open Anyway**.
-3. Let it install itself when it offers (Windows: Program Files with a Start menu shortcut; macOS: Applications). That keeps it updating itself in place, and you can delete the download.
-4. Close your DAWs, then click **Install** on the suites you want, or **Install all new**.
-5. Later, open the installer from the Start menu or Applications: it shows **Update all** when new versions are out and lists new suites ready to install. Rescan plugins in your DAW afterwards.
-
-To install by hand instead, download the suite zips from this repo's [Releases](https://github.com/CraftedAudio/VST_Craft/releases) and copy the `.vst3` and `.clap` files to your plugin folders. You'll need to check for updates yourself. If you switch to the installer later, it removes copies placed directly in the VST3 or CLAP folder, so hosts don't list them twice.
 
 ### Pro Tools
 
@@ -152,67 +143,36 @@ Creative rhythm effects: a shaped multi-effect, tape-style half-speed and tape s
 
 ## Layout
 
-```
-VST_Craft/
-├── Cargo.toml             # Workspace: members, shared dependency versions, build profiles
-├── bundler.toml           # Display names for bundled plugins (all suites)
-├── .cargo/config.toml     # `cargo xtask` alias
-├── xtask/                 # Bundler plus suite tools: `new`, `rename`, `bundle-suite`, `suites`
-├── crates/                # Shared by every suite
-│   ├── craft_dsp/         #   DSP: filter design, shelves, state variable filter, crossovers,
-│   │                      #   oversampling, zero-latency convolution, loudness (BS.1770 /
-│   │                      #   EBU R128), true peak, dither, envelopes, curve fitting
-│   ├── craft_gui/         #   Suite identity (Suite, PluginId), presets, undo/A-B history,
-│   │                      #   spectrum analyzer, meter ballistics, standard flat widgets and theme
-│   ├── craft_tune/        #   Vocal tuning: scales and note grids, correction, vibrato, key and
-│                          #   range detection, the real-time tuner, note segments for graph editors,
-│                          #   the key, tuning and tempo of whole mixes (songkey, beat), and a
-│                          #   choir of up to 32 placed singers with a stage room (choir, room),
-│                          #   and a vocal doubler (doubler)
-│   └── craft_mod/         #   Drag-and-drop modulation: XLFO, envelope generator and follower,
-│                          #   MIDI and XY sources, slots, a real-time engine and its editor
-├── suites/
-│   ├── fantastic/
-│   │   ├── suite.toml     #   Suite settings read by xtask (name, kit crate, ID prefixes)
-│   │   ├── crates/fantastic_kit/   # Suite identity
-│   │   ├── template/      #   Starting point for `cargo xtask new fantastic ...`
-│   │   └── plugins/       #   contour_eq, taper, canopy, terrace, shush, cellar, kiln, latch, refrain
-│   ├── breakers/
-│   │   ├── suite.toml
-│   │   ├── crates/breakers_kit/    # Suite identity + hardware UI kit (panels, knobs, VU meters, ...)
-│   │   ├── crates/breakers_dsp/    # Analog models shared by the suite (opto, FET, console strip, tape, vari-mu, passive EQ, hum, channel strip, vocal chain, vocal smoother, delay and reverb console)
-│   │   ├── crates/breakers_pitch/  # Shared by the vocal tuners: saved scale, scale bus between instances, studio look
-│   │   ├── template/
-│   │   └── plugins/       #   Core: b_delay, b_reverb, b_comp, b_debreath, b_harmony, b_max2, b_max3, b_pitch, b_pitch_rt; Classics: c_opto_2a, c_opto_3a, c_fet_76, c_strip_4000e, c_bus_4000g; Vintage: v_tape_15, v_mu_670, v_peq_1a; Florence: f_vox, f_channel, f_comp; Session: s_channel, s_vocals, s_effects, s_tame, s_space
-│   ├── nucleon/
-│   │   ├── suite.toml
-│   │   ├── crates/nucleon_kit/     # Suite identity + dark analyzer theme and widgets
-│   │   ├── crates/nucleon_dsp/     # Mastering DSP: STFT, partitioned FIR, crossovers, source separation, all Exosphere modules
-│   │   ├── template/
-│   │   └── plugins/       #   exosphere, shellac
-│   └── folkvang/
-│       ├── suite.toml
-│       ├── crates/folkvang_kit/    # Suite identity + era/light/dark themes, brand mark, scalable widgets
-│       ├── crates/folkvang_dsp/    # Reverb building blocks and the multi-mode vintage reverb engine
-│       ├── template/
-│       └── plugins/       #   eraverb
-├── Manuals/               # PDF user guides per suite (generated), and the logos in Images/
-├── tools/manuals/         # The user guide generator: content, screenshots, build.py (see its README)
-└── vendor/                # Patched dependencies, each with a PATCHED.md:
-    ├── baseview/          #   windowing library (timer leak, display scaling, keys to the host)
-    ├── egui-baseview/     #   file drops, key passthrough, modal-dialog guard
-    └── nice-plug-egui/    #   editor windows reopen at their opening size
-```
+- `crates/`: shared DSP, GUI, modulation and tuning crates.
+- `suites/<suite>/`: suite identity (`suite.toml`, `<suite>_kit`), optional suite DSP crates, a
+  plugin `template/`, and each plugin as its own crate under `plugins/`.
+- `vendor/`: patched baseview, egui-baseview, nice-plug and nice-plug-egui crates, selected by
+  `[patch.crates-io]` in the workspace manifest.
+- `xtask/`, `tools/`: workspace automation, release-manifest generation and user-guide
+  generation.
+- `manuals/`: generated guides (PDFs are ignored by git) and the brand-art sources in
+  `images/`.
 
 - **Shared code** goes in `crates/`: anything two suites could use. Register new crates under `[workspace.dependencies]` in the root `Cargo.toml`.
 - **Suite code** goes in the suite's kit crate (`suites/<suite>/crates/<suite>_kit`): its identity and anything only its plugins share. A suite can have more kit crates in `suites/<suite>/crates/`.
 - **Each plugin** is its own crate in `suites/<suite>/plugins/`, so it can be built, tested and bundled on its own. The workspace picks up new crates in these folders automatically.
 
+[ARCHITECTURE.md](ARCHITECTURE.md) explains the dependency direction, plugin anatomy, runtime
+model, vendored layers and release pipeline.
+
 ## Building
 
 ```powershell
-# List the suites and their plugins
+# List the suites and their plugins. `xtask` is the default workspace member, so a bare
+# `cargo run` does the same without building a plugin.
 cargo xtask suites
+
+# Check or build one plugin without compiling the other suites.
+cargo check -p contour_eq
+cargo build -p contour_eq --release
+
+# Build every plugin. Bare `cargo build` builds only the workspace tool.
+cargo build --workspace --release
 
 # Bundle one plugin, several, a whole suite, or every suite. Output is sorted into
 # target/bundled/<Suite>/<Series>/ (Breakers Audio has series; the other suites don't)
@@ -221,7 +181,7 @@ cargo xtask bundle -p contour_eq -p taper --release
 cargo xtask bundle-suite fantastic --release
 cargo xtask bundle-suite all --release
 
-# Run all tests
+# Run all tests. Bare `cargo test` covers only the workspace tool.
 cargo test --workspace
 
 # Run a plugin as a standalone app (no DAW needed). `--backend dummy` needs no audio device.
@@ -236,9 +196,19 @@ On a Mac, `rustup target add x86_64-apple-darwin aarch64-apple-darwin`, then `ca
 
 ### Releases
 
-Releases are built on GitHub. First set the new version under `[workspace.package]` in `Cargo.toml` (hosts show it as the plugin version), commit and push. Then: Actions tab, **Release**, *Run workflow*, with the same version (e.g. `v0.2.0`); the run stops at once if the two don't match. It builds Windows, macOS and Linux (x86_64, glibc 2.35+) and the user guides, and attaches one zip per suite and platform (`Breakers-Audio-Windows-v0.2.0.zip`, `Breakers-Audio-macOS-v0.2.0.zip`, `Breakers-Audio-Linux-v0.2.0.zip`, ...) to a draft release, each sorted by suite and series with a `User Guides` folder. A `manifest.json` (written by `tools/release/manifest.py`) lists every suite with its description (from `suite.toml`), plugins, guides and downloads (size, SHA-256, URL), for an installer to read. Check the draft on the Releases page, then publish it. Turn off *Create a draft release* for a test build whose zips are only attached to the run.
+Releases are built on GitHub. First set the new version under `[workspace.package]` in `Cargo.toml` (hosts show it as the plugin version), commit and push. Then: Actions tab, **Release**, *Run workflow*, with the same version (for example `v1.2.3`); the run stops at once if the two don't match. It builds Windows, macOS and Linux (x86_64, glibc 2.35+) and the user guides, and attaches one zip per suite and platform (`Breakers-Audio-Windows-v1.2.3.zip`, `Breakers-Audio-macOS-v1.2.3.zip`, `Breakers-Audio-Linux-v1.2.3.zip`, ...) to a draft release, each sorted by suite and series with a `User Guides` folder. A `manifest.json` (written by `tools/release/manifest.py`) lists every suite with its description (from `suite.toml`), plugins, guides and downloads (size, SHA-256, URL), for an installer to read. Check the draft on the Releases page, then publish it. Turn off *Create a draft release* for a test build whose zips are only attached to the run.
 
 `rust-toolchain.toml` pins the Rust version, so local and release builds use the same compiler.
+
+## Contributor documentation
+
+- [AGENTS.md](AGENTS.md): working rules for contributors and coding agents, including the
+  clean-room constraints and plugin checklists.
+- [ARCHITECTURE.md](ARCHITECTURE.md): how the workspace is layered, how a plugin runs, and what
+  each tool owns.
+- [CHANGELOG.md](CHANGELOG.md): user-visible changes by release.
+- [CLEAN-ROOM.md](CLEAN-ROOM.md) and [ATTRIBUTION.md](ATTRIBUTION.md): provenance, assets and
+  licensing requirements.
 
 ## Adding a plugin
 
@@ -285,4 +255,4 @@ The patched crates in `vendor/` keep their own licenses: baseview and egui-basev
 
 ### Brand names and logos
 
-The licenses above cover the source code only. They do not cover the brand names (Crafted Audio, VST_Craft, Breakers Audio, FantasticPlugins, Nucleon Audio, Aldebaran Audio, Folkvang Audio, Audio Crew and the plugin names) or the logos and brand art: the files in `Manuals/Images/` and in the suites' `art/` folders, and the logos the editors draw. All rights to them are reserved. You may build and use the plugins as they are, but if you distribute modified versions, replace the names and logos with your own.
+The licenses above cover the source code only. They do not cover the brand names (Crafted Audio, VST_Craft, Breakers Audio, FantasticPlugins, Nucleon Audio, Aldebaran Audio, Folkvang Audio, Audio Crew and the plugin names) or the logos and brand art: the files in `manuals/images/` and in the suites' `art/` folders, and the logos the editors draw. All rights to them are reserved. You may build and use the plugins as they are, but if you distribute modified versions, replace the names and logos with your own.

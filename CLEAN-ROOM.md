@@ -3,7 +3,7 @@
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119 and RFC 8174.
 
 These rules apply to every suite, plugin, shared crate, tool and user guide in this repository.
-`CLAUDE.md` carries the short form for agents. A plugin that is modeled on another product is
+`AGENTS.md` carries the short form for agents. A plugin that is modeled on another product is
 called "the original design" everywhere below and everywhere in the project. Changing a rule
 needs a commit that changes this file and says why.
 
@@ -101,7 +101,7 @@ it apart from the code, and one person or agent session MUST NOT take both.
    personal use" material, and anything whose licence you cannot show from its original source.
 5. Panels, knobs and meters drawn in code, synthesized sounds and impulse responses, and
    generated demo content are original work; you SHOULD record them as such.
-6. The suite names and logos in `Manuals/Images/` and the suite kits' `art/` folders are the
+6. The suite names and logos in `manuals/images/` and the suite kits' `art/` folders are the
    maintainer's brand art, all rights reserved, not covered by the code licences. Forks SHOULD
    remove them.
 
