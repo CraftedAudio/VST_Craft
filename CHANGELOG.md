@@ -39,9 +39,6 @@ reconstructed from the tagged history and GitHub Releases.
 - S-Channel: corrected the reported latency with the limiter off; it was one sample short.
 - G-DrumTrigger: sample collection and preset path handling on Linux, including preservation
   of collected files' modification dates.
-- Windows plugin editors: fixed the host UI timer leak, modal-dialog aborts, unused-key
-  passthrough, and the display-scaling and resize problems that cut panels off or reopened
-  windows at the wrong size in FL Studio and REAPER.
 - Host wrappers: hardened CLAP/VST3 auxiliary-bus bounds, audio buffer access, and CLAP
   parameter, GUI, track-info and state handling.
 

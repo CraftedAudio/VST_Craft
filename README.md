@@ -1,4 +1,6 @@
-# VSTCraft Audio Plugins
+<p align="center">
+  <img src="manuals/images/VST_Craft/VST_Craft%20Logos-png/VST_Craft%20README%20header.png" alt="VST_Craft: Crafted Audio, audio plug-in suites" width="100%">
+</p>
 
 Audio plugins (VST3 + CLAP) written in Rust with [nice-plug](https://codeberg.org/RustAudio/nice-plug), the community-maintained successor to nih-plug. The workspace holds several plugin **suites** (brands). They share DSP and GUI infrastructure, but each suite has its own identity, look and plugins.
 
@@ -7,6 +9,16 @@ Tested in REAPER and FL Studio on Windows, Ableton Live on macOS, and AudioCraft
 ## Installing
 
 **Use the [VST_Craft Installer](https://github.com/CraftedAudio/VST_Craft_Installer)** (recommended). It installs any or all of the suites, keeps them up to date, and offers new suites and plugins as they are released. It puts the VST3 and CLAP plugins and the PDF user guides in the standard folders (or folders you pick), checks every download against the release's SHA-256, and removes a suite cleanly when you no longer want it. It also updates itself.
+
+### Pro Tools
+
+Pro Tools loads only AAX plugins, and these plugins come as VST3 and CLAP only. To use them in Pro Tools, load the VST3 versions inside a host plugin. [Plugin Buddy](https://www.modalics.com/products/plugin-buddy-free) from Modalics is free (a free account is needed to download it), runs as an AAX plugin on Windows and macOS, and hosts chains of VST3 effects and instruments:
+
+1. Install the plugins as above, then install Plugin Buddy.
+2. In Pro Tools, insert **Plugin Buddy** on a track.
+3. In Plugin Buddy, scan for plugins and load the one you want.
+
+This route isn't tested by us. Report problems in [Issues](https://github.com/CraftedAudio/VST_Craft/issues).
 
 ## Clean-room development
 

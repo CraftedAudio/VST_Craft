@@ -56,9 +56,10 @@ clean-room standard and takes precedence for provenance, assets and naming.
 - Every new crate needs `license.workspace = true` and `repository.workspace = true`.
 - Don’t commit secrets, `Reference Docs/`, generated PDFs, `release-test/`, private test
   recordings or `tools/manuals/banned_names.txt`.
-- **Commit and push only when the maintainer asks.** Use the branch and remote they name and
-  do not rewrite shared history. End agent-authored commit messages with a `Co-Authored-By:`
-  trailer naming the agent.
+- **Agents don't push: the maintainer pushes, and the agent supplies the command.** Commit
+  only when the maintainer asks, use the branch and remote they name and do not rewrite shared
+  history. End agent-authored commit messages with a `Co-Authored-By:` trailer naming the
+  agent.
 - **Close the DAWs before bundling.** Check `Get-Process reaper, FL64` and ask the maintainer
   to close them if they are running; loaded plugins lock the DLLs.
 - **Never move or delete bundles or installed plugins** without explicit permission.
@@ -164,7 +165,7 @@ Only when plugins change. Before tagging:
 
 1. Move the pending changelog entries into a dated version section in `CHANGELOG.md`.
 2. Bump `[workspace.package] version` in `Cargo.toml` to the same version without the `v`.
-3. Commit and push when the maintainer has asked for it.
+3. Commit when the maintainer has asked for it, and supply the push command.
 4. Run the **Release** workflow with the matching `vX.Y.Z`.
 
 The workflow builds Windows, macOS (universal, ad-hoc signed) and Linux (x86_64, glibc 2.35+)
