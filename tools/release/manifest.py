@@ -10,7 +10,10 @@ Run by the Release workflow after the suite zips are packed:
 
 The bundle folders hold one folder per suite (its display name), sorted like a local build:
 <Suite>/<Series>/<Plugin>.vst3|.clap, plus <Suite>/User Guides/*.pdf. Suite IDs and
-descriptions come from suites/*/suite.toml.
+descriptions come from suites/*/suite.toml. Each plugin's "id" is the CLAP_ID in its source
+(suites/<suite>/plugins/<package>/src), matched to its bundle name through bundler.toml. The
+installer checks a plugin's binary for this ID before removing a copy it didn't install, so a
+missing ID stops the release.
 
 Format (schema 1):
 {
@@ -18,7 +21,7 @@ Format (schema 1):
   "repository": "CraftedAudio/VST_Craft",
   "suites": [{
     "id": "breakers", "name": "Breakers Audio", "description": "...",
-    "plugins": [{"name": "V-Tape 37", "series": "Vintage Series",
+    "plugins": [{"name": "V-Tape 37", "series": "Vintage Series", "id": "com.breakersaudio.v-tape-37",
                  "formats": ["clap", "vst3"], "platforms": ["linux", "macos", "windows"]}],
     "guides": ["V-Tape 37 User Guide.pdf"],
     "downloads": {"windows": {"asset": "Breakers-Audio-Windows-v0.2.0.zip", "size": 123,
@@ -33,6 +36,7 @@ import argparse
 import datetime
 import hashlib
 import json
+import re
 import sys
 import tomllib
 from pathlib import Path
@@ -40,6 +44,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PLATFORMS = {"windows": "Windows", "macos": "macOS", "linux": "Linux"}
 FORMATS = (".vst3", ".clap")
+# `const CLAP_ID: &'static str = "com.breakersaudio.c-fet-76";` in a plugin's src/lib.rs
+CLAP_ID = re.compile(r"const\s+CLAP_ID\s*:\s*&'static\s+str\s*=\s*\"([^\"]+)\"")
 
 
 def suite_configs():
@@ -48,6 +54,28 @@ def suite_configs():
     for toml in sorted((ROOT / "suites").glob("*/suite.toml")):
         data = tomllib.loads(toml.read_text(encoding="utf-8"))
         out[data["name"]] = (toml.parent.name, data.get("description", ""))
+    return out
+
+
+def plugin_ids(suite_id):
+    """Bundle display name -> CLAP ID for the plugins in suites/<suite_id>/plugins/.
+
+    A package's bundle name comes from its bundler.toml section, as in `cargo xtask bundle`.
+    Packages without a section or without exactly one CLAP_ID are left out, so their plugins
+    are reported as having no ID.
+    """
+    bundler = tomllib.loads((ROOT / "bundler.toml").read_text(encoding="utf-8"))
+    out = {}
+    for cargo in sorted((ROOT / "suites" / suite_id / "plugins").glob("*/Cargo.toml")):
+        package = tomllib.loads(cargo.read_text(encoding="utf-8"))["package"]["name"]
+        name = bundler.get(package, {}).get("name")
+        ids = {
+            m.group(1)
+            for src in sorted((cargo.parent / "src").rglob("*.rs"))
+            for m in CLAP_ID.finditer(src.read_text(encoding="utf-8"))
+        }
+        if name and len(ids) == 1:
+            out[name] = ids.pop()
     return out
 
 
@@ -93,6 +121,7 @@ def main():
             problems.append(f"'{name}' has no suites/*/suite.toml with that name")
             continue
         suite_id, description = configs[name]
+        ids = plugin_ids(suite_id)
         plugins, guides, downloads = {}, set(), {}
         for platform, label in PLATFORMS.items():
             folder = roots[platform] / name
@@ -116,12 +145,19 @@ def main():
                 "sha256": sha256(zip_path),
                 "url": f"https://github.com/{args.repo}/releases/download/{args.version}/{asset}",
             }
+        for _, plugin in sorted(plugins):
+            if plugin not in ids:
+                problems.append(
+                    f"{name}: no CLAP_ID found for {plugin} (in suites/{suite_id}/plugins/*/src, "
+                    "with its bundle name in bundler.toml)"
+                )
         suites.append({
             "id": suite_id,
             "name": name,
             "description": description,
             "plugins": [
-                {"name": plugin, "series": series, "formats": sorted(e["formats"]), "platforms": sorted(e["platforms"])}
+                {"name": plugin, "series": series, "id": ids.get(plugin),
+                 "formats": sorted(e["formats"]), "platforms": sorted(e["platforms"])}
                 for (series, plugin), e in sorted(plugins.items(), key=lambda kv: (kv[0][0] or "", kv[0][1]))
             ],
             "guides": sorted(guides),
