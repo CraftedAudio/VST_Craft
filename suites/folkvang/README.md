@@ -45,11 +45,12 @@ its reference screenshots.
 - Motion kinds: chorus (LFO-swept taps), wandering (crossfaded random tap lengths, no pitch change;
   its crossfade loss is made up in the mids and highs), chaotic (random-walk wow plus flutter, with
   saturation), ensemble (three LFOs per line).
-- Color: 1970s = 9 kHz 4th-order band-limit, 12-bit converters (rounded), 16-bit loop (truncated
+- Color: 1970s = 9 kHz 4th-order band-limit, 12-bit converters (rounded; gain-ranged below -12 dBFS
+  peak, so the step halves per 6 dB up to four times and tails don't sink into noise), 16-bit loop (truncated
   toward zero, so no limit cycles), modulation in whole samples held for 16 samples, aperture peak
   at 6.5 kHz; 1980s = 13 kHz 2nd-order, 16-bit converters, 18-bit loop, 1/8-sample modulation held
   4 samples with jitter, aperture at 9 kHz; Now = clean. The Grit modes and Cloister keep 12-bit
-  converters in every color.
+  converters in every color, without gain ranging.
 - Parameter IDs follow the spec's preset keys (`Mix`, `PreDelay`, `Decay`, `Size`, `Attack`,
   `EarlyDiffusion`, `LateDiffusion`, `BassMult`, `BassXover`, `HighShelf`, `HighFreq`, `ModRate`,
   `ModDepth`, `HighCut`, `LowCut`, `ColorMode`, `ReverbMode`), plus `Ducking`, `DuckRelease`,

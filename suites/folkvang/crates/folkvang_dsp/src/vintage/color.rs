@@ -6,6 +6,12 @@ use crate::blocks::step_for_bits;
 use craft_dsp::filter::Svf;
 use std::f32::consts::PI;
 
+/// Gain ranging (see [`Converter`]): the peak level below which the steps get finer, how many
+/// times they may halve, and how long a peak keeps its range (s).
+const RANGE_TOP: f32 = 0.25;
+const RANGES: u32 = 4;
+const RANGE_RELEASE_S: f32 = 0.05;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Color {
     Seventies,
@@ -20,6 +26,8 @@ pub struct ColorSettings {
     pub bandwidth: Option<(f32, usize)>,
     /// Quantization of the wet input/output and inside the loop (0 = none).
     pub io_step: f32,
+    /// How many times the converters may halve their step as the level falls.
+    pub io_ranges: u32,
     pub loop_step: f32,
     pub mod_step: f32,
     pub mod_hold: u32,
@@ -46,6 +54,8 @@ impl ColorSettings {
         Self {
             bandwidth,
             io_step: step_for_bits(shortest(io_bits, 0)),
+            // A mode's own 12 bits are its sound, down to the end of the tail: those stay fixed
+            io_ranges: if color == Color::Seventies && mode.bits == 0 { RANGES } else { 0 },
             loop_step: step_for_bits(shortest(loop_bits, 4)),
             mod_step,
             mod_hold,
@@ -94,25 +104,60 @@ impl Peak {
     }
 }
 
+/// A converter: rounds to the nearest step (outside the loop there's no limit cycle to fear).
+/// With gain ranging, as the better early converters had, the step halves each time the level
+/// falls by 6 dB below `RANGE_TOP`: loud sounds keep the short word's grain, while a reverb tail
+/// stays clean as it fades (the loop's own word length ends it, some 15 dB further down).
+#[derive(Debug, Clone, Copy, Default)]
+struct Converter {
+    step: f32,
+    ranges: u32,
+    release: f32,
+    peak: f32,
+}
+
+impl Converter {
+    #[inline]
+    fn process(&mut self, x: f32) -> f32 {
+        if self.step <= 0.0 {
+            return x;
+        }
+        let mut step = self.step;
+        if self.ranges > 0 {
+            self.peak = x.abs().max(self.peak * self.release);
+            let mut top = RANGE_TOP;
+            for _ in 0..self.ranges {
+                if self.peak >= top {
+                    break;
+                }
+                top *= 0.5;
+                step *= 0.5;
+            }
+        }
+        (x / step).round() * step
+    }
+}
+
 /// Band-limit, aperture and quantization for one side (input or output) of the wet path.
 pub struct ColorFilter {
     lp: [[Svf; 2]; 2],
     sections: usize,
     peak: [Peak; 2],
     aperture: bool,
-    step: f32,
+    converter: [Converter; 2],
     /// The output (DAC) side: quantize before the band-limiting filter.
     output: bool,
 }
 
 impl ColorFilter {
     pub fn new() -> Self {
-        Self { lp: Default::default(), sections: 0, peak: Default::default(), aperture: false, step: 0.0, output: false }
+        Self { lp: Default::default(), sections: 0, peak: Default::default(), aperture: false, converter: Default::default(), output: false }
     }
 
     pub fn reset(&mut self) {
         self.lp.iter_mut().flatten().for_each(Svf::reset);
         self.peak.iter_mut().for_each(Peak::reset);
+        self.converter.iter_mut().for_each(|c| c.peak = 0.0);
     }
 
     /// `with_aperture` is set on the output side only.
@@ -135,7 +180,8 @@ impl ColorFilter {
                 p.set(freq, db, 0.8, sample_rate);
             }
         }
-        self.step = s.io_step;
+        let release = (-1.0 / (RANGE_RELEASE_S * sample_rate)).exp();
+        self.converter = [Converter { step: s.io_step, ranges: s.io_ranges, release, peak: 0.0 }; 2];
         self.output = with_aperture;
         self.reset();
     }
@@ -147,19 +193,17 @@ impl ColorFilter {
             if self.aperture {
                 y[c] = self.peak[c].process(y[c]);
             }
-            // Converters round to the nearest step (outside the loop there's no limit cycle to
-            // fear). An input converter band-limits first (anti-aliasing filter); an output
+            // An input converter band-limits first (anti-aliasing filter); an output
             // converter quantizes first and its reconstruction filter then removes the
             // quantization noise above the band, as the hardware's did.
-            let q = |v: f32| if self.step > 0.0 { (v / self.step).round() * self.step } else { v };
             if self.output {
-                y[c] = q(y[c]);
+                y[c] = self.converter[c].process(y[c]);
             }
             for k in 0..self.sections {
                 y[c] = self.lp[c][k].lowpass(y[c]);
             }
             if !self.output {
-                y[c] = q(y[c]);
+                y[c] = self.converter[c].process(y[c]);
             }
         }
         y
@@ -169,5 +213,25 @@ impl ColorFilter {
 impl Default for ColorFilter {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gain_ranging_keeps_the_grain_on_loud_sounds_only() {
+        let step = step_for_bits(12);
+        let mut c = Converter { step, ranges: RANGES, release: 0.9996, peak: 0.0 };
+        // Loud: whole 12-bit steps, also where the wave passes near zero
+        for n in 0..4800 {
+            let y = c.process(0.5 * (n as f32 * 0.03).sin()) / step;
+            assert!(n < 100 || (y - y.round()).abs() < 1e-3, "{y}");
+        }
+        // Quiet: a signal below half a 12-bit step still comes through
+        c.peak = 0.0;
+        let peak = (0..4800).map(|n| c.process(0.4 * step * (n as f32 * 0.03).sin()).abs()).fold(0.0, f32::max);
+        assert!((peak / (0.4 * step) - 1.0).abs() < 0.15, "{peak}");
     }
 }

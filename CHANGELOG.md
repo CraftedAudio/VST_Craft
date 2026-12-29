@@ -17,6 +17,8 @@ reconstructed from the tagged history and GitHub Releases.
 
 ### Fixed
 
+- EraVerb: reverb tails in the 1970s color stay clean as they fade, and fade further before they
+  end, instead of turning noisy. Loud sounds keep their grain, and the Grit modes and Cloister are unchanged.
 - B-Double: detuned and octave-down voices no longer roughen on certain notes (for example
   around 82 Hz and 175 Hz). Voices now join whole cycles of the waveform. Latency and controls
   are unchanged.

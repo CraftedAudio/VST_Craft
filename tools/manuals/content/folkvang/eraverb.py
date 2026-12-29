@@ -201,7 +201,7 @@ MANUAL = {
             "blocks": [
                 ("img", {"image": "eraverb_hero.png", "crop": (0.3, 0.86, 0.6, 1.0), "max_height": 0.55, "width": 0.4}),
                 ("kv", [
-                    ("1970s", "The reverb hears and plays through 12-bit converters with about 9 kHz of bandwidth, and an aperture filter that lifts the top of that band as the original designs did. Inside, the network runs with 16 bits, and its modulation moves in whole-sample steps, updated about 3,000 times a second: at high Mod Depth you hear the stepping."),
+                    ("1970s", "The reverb hears and plays through 12-bit converters with about 9 kHz of bandwidth, and an aperture filter that lifts the top of that band as the original designs did. The converters step finer as the sound gets quieter, so tails fade out cleanly while loud sounds keep their grain. Inside, the network runs with 16 bits, and its modulation moves in whole-sample steps, updated about 3,000 times a second: at high Mod Depth you hear the stepping."),
                     ("1980s", "Full bandwidth, gently darkened above 13 kHz, with 16-bit converters, an 18-bit network, a subtler aperture lift and slightly noisy modulation."),
                     ("Now", "Full bandwidth and full resolution, with smooth modulation and no artifacts."),
                 ]),

@@ -310,6 +310,43 @@ fn print_cpu() {
     }
 }
 
+/// The Seventies converters don't bury the tail in noise: late in the tail of a dull sound,
+/// what's above 5 kHz (nearly all converter noise) stays well below the tail.
+#[test]
+fn seventies_tails_fade_out_cleanly() {
+    let mut failed = Vec::new();
+    for mode in 0..MODES.len() {
+        if MODES[mode].bits > 0 || MODES[mode].kind == Kind::Nonlinear {
+            continue;
+        }
+        let mut s = settings(mode);
+        s.color = Color::Seventies;
+        let mut e = Engine::new(SR);
+        e.update(&s);
+        let pair = |f: f32| [craft_dsp::filter::Svf::new(f, 0.541, SR), craft_dsp::filter::Svf::new(f, 1.307, SR)];
+        let (mut lp, mut hp) = (pair(1_500.0), pair(5_000.0));
+        let mut rng = Rng::new(5);
+        let (burst, from, to) = ((0.3 * SR) as usize, (1.4 * SR) as usize, (1.7 * SR) as usize);
+        let (mut high, mut all) = (0.0f64, 0.0f64);
+        for n in 0..to {
+            let x = if n < burst { 0.5 * rng.bipolar() } else { 0.0 };
+            let x = lp.iter_mut().fold(x, |v, f| f.lowpass(v));
+            let y = e.process([x, x], 0.0, 0.25)[0];
+            let h = hp.iter_mut().fold(y, |v, f| f.highpass(v));
+            if n >= from {
+                high += (h * h) as f64;
+                all += (y * y) as f64;
+            }
+        }
+        let db = |v: f64| 10.0 * (v / (to - from) as f64).max(1e-14).log10();
+        println!("{:16} tail {:.1} dB, above 5 kHz {:.1} dB below it", MODES[mode].name, db(all), db(all) - db(high));
+        if db(all) < -85.0 || db(all) - db(high) < 29.0 {
+            failed.push(MODES[mode].name);
+        }
+    }
+    assert!(failed.is_empty(), "{failed:?}");
+}
+
 #[test]
 #[ignore]
 fn print_hf_noise_by_color() {
