@@ -833,6 +833,87 @@ mod tests {
         assert!(peak > 0.05 && peak <= 1.0, "{peak}");
     }
 
+    /// What a module preset does to the test signal: (output peak, level change in dB, change
+    /// against the same module switched off in dB).
+    fn play_module_preset(kind: ModuleKind, preset: &craft_gui::presets::FactoryPreset) -> (f32, f64, f64) {
+        let sr = 48_000.0;
+        let file = crate::module_factory::to_file(kind, preset);
+        let run = |on: bool| {
+            let params = ExosphereParams::default();
+            craft_gui::presets::apply_at_startup(&params, &file, &[]);
+            set_enum(&params.slots[0].kind, kind);
+            // SAFETY: test-only, nothing else touches the parameters
+            unsafe { params.header(kind).unwrap().on.as_ptr()._internal_set_normalized_value(on as u8 as f32) };
+            let (_, streams) = crate::shared::streams();
+            let shared = Shared::new(streams);
+            let mut e = Engine::new(sr);
+            let mut n = 0u64;
+            let mut out = Vec::new();
+            for _ in 0..(sr as usize * 2 / MAX_BLOCK) {
+                let mut l = [0.0f32; MAX_BLOCK];
+                let mut r = [0.0f32; MAX_BLOCK];
+                for i in 0..MAX_BLOCK {
+                    // Wider than the plain test signal, so side-channel settings have work to do
+                    let [a, b] = crate::test_sample(&mut n, sr);
+                    let (mid, side) = ((a + b) * 0.5, (a - b) * 2.0);
+                    (l[i], r[i]) = (mid + side, mid - side);
+                }
+                e.process(&mut l, &mut r, &params, &shared, None, 120.0);
+                out.extend(l.iter().zip(&r).map(|(a, b)| [*a, *b]));
+            }
+            out
+        };
+        let (dry, wet) = (run(false), run(true));
+        let energy = |x: &mut dyn Iterator<Item = f32>| x.map(|v| (v * v) as f64).sum::<f64>().max(1e-30);
+        let (e_dry, e_wet) = (energy(&mut dry.iter().flatten().copied()), energy(&mut wet.iter().flatten().copied()));
+        let diff = energy(&mut dry.iter().flatten().zip(wet.iter().flatten()).map(|(a, b)| b - a));
+        assert!(wet.iter().flatten().all(|v| v.is_finite()), "{}", preset.name);
+        let peak = wet.iter().flatten().fold(0.0f32, |a, v| a.max(v.abs()));
+        (peak, 10.0 * (e_wet / e_dry).log10(), 10.0 * (diff / e_dry).log10())
+    }
+
+    /// Every module preset does something to the test signal, without breaking it or changing
+    /// its level out of proportion.
+    fn check_module_presets(part: usize) {
+        for (i, kind) in ModuleKind::ALL.into_iter().enumerate() {
+            if i % 7 != part {
+                continue;
+            }
+            for f in crate::module_factory::presets(kind) {
+                let (peak, level, change) = play_module_preset(kind, f);
+                eprintln!("{:<18} {:<28} peak {peak:.2}  level {level:+5.1} dB  change {change:6.1} dB", kind.name(), f.name);
+                // Loudness is the point of the limiters; everything else stays near the input
+                let loud = matches!(kind, ModuleKind::Maximizer | ModuleKind::RetroLimiter | ModuleKind::RetroTape);
+                assert!(level.abs() < if loud { 9.0 } else { 4.0 }, "{} / {}: {level} dB", kind.name(), f.name);
+                assert!(peak < 1.5, "{} / {}: peak {peak}", kind.name(), f.name);
+                // These wait for the user (flat nodes, a captured match) or for limited peaks
+                let waits = f.name.ends_with("Start") && matches!(kind, ModuleKind::SourceEq)
+                    || matches!(kind, ModuleKind::MatchEq | ModuleKind::PeakRestore)
+                    || f.name == "Mix Bus Safety";
+                assert!(waits || change > -70.0, "{} / {} does nothing: {change} dB", kind.name(), f.name);
+            }
+        }
+    }
+
+    // In parts, so they run side by side
+    macro_rules! module_preset_tests {
+        ($($name:ident $part:literal)*) => {
+            $(#[test]
+            fn $name() {
+                check_module_presets($part);
+            })*
+        };
+    }
+    module_preset_tests! {
+        module_presets_sound_sane_1 0
+        module_presets_sound_sane_2 1
+        module_presets_sound_sane_3 2
+        module_presets_sound_sane_4 3
+        module_presets_sound_sane_5 4
+        module_presets_sound_sane_6 5
+        module_presets_sound_sane_7 6
+    }
+
     /// Every factory preset turns the test signal into finite, sensible output.
     #[test]
     fn factory_presets_sound_sane() {

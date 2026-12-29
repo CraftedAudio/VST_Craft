@@ -3,7 +3,7 @@
 
 mod analysis;
 mod chain;
-mod common;
+pub mod common;
 mod header;
 mod io;
 mod navigator;
@@ -64,7 +64,7 @@ pub fn create(params: Arc<ExosphereParams>, shared: Arc<Shared>, state: Arc<Egui
             gui: None,
             streams: None,
             history,
-            presets: PresetBrowser::new(factory::PLUGIN, env!("CARGO_PKG_VERSION"), factory::FACTORY, factory::NOT_IN_PRESETS),
+            presets: PresetBrowser::new(factory::PLUGIN, env!("CARGO_PKG_VERSION"), factory::FACTORY, factory::NOT_IN_PRESETS).with_reserved_folder(common::MODULE_FOLDER),
             analysis: Analysis::default(),
             ui: UiState::default(),
             ptrs,

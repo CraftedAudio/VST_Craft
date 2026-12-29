@@ -407,6 +407,11 @@ pub fn scan(root: &Path) -> Vec<PresetEntry> {
     out
 }
 
+/// Whether a `/`-separated path starts in `folder` (ignoring case, like most file systems here).
+fn in_folder(path: &str, folder: Option<&str>) -> bool {
+    folder.is_some_and(|f| path.split('/').next().is_some_and(|first| first.eq_ignore_ascii_case(f)))
+}
+
 fn sanitize(s: &str) -> String {
     s.split('/')
         .map(|part| {
@@ -449,6 +454,9 @@ pub struct PresetBrowser {
     exclude: &'static [&'static str],
     /// Extra parameters kept as they are while loading, when the plugin's lock is on.
     locked: Option<&'static [&'static str]>,
+    /// A folder under the presets root that holds something else (see
+    /// [`PresetBrowser::with_reserved_folder`]).
+    reserved: Option<&'static str>,
     entries: Vec<PresetEntry>,
     current: Option<PresetEntry>,
     /// Normalized values right after loading, to show when the preset has been modified.
@@ -495,6 +503,13 @@ impl PresetBrowser {
         self
     }
 
+    /// Leaves a top-level folder out of the browser and refuses to save into it, for plugins that
+    /// keep files there that aren't whole presets (such as the presets of a single module).
+    pub fn with_reserved_folder(mut self, folder: &'static str) -> Self {
+        self.reserved = Some(folder);
+        self
+    }
+
     fn extra_version(&self) -> Option<u64> {
         self.extra.as_ref().map(|x| x.version())
     }
@@ -512,6 +527,7 @@ impl PresetBrowser {
             factory,
             exclude,
             locked: None,
+            reserved: None,
             entries: Vec::new(),
             current: None,
             loaded_values: None,
@@ -554,6 +570,7 @@ impl PresetBrowser {
 
     fn refresh(&mut self) {
         self.entries = self.root().map(|r| scan(&r)).unwrap_or_default();
+        self.entries.retain(|e| !in_folder(&e.folder, self.reserved));
     }
 
     fn values(params: &dyn Params) -> Vec<f32> {
@@ -622,6 +639,10 @@ impl PresetBrowser {
         }
         if clean.split('/').next() == Some(FACTORY_FOLDER) {
             self.message = Some("The Factory folder is reserved; choose another folder".into());
+            return;
+        }
+        if clean.contains('/') && in_folder(&clean, self.reserved) {
+            self.message = Some("That folder is reserved; choose another folder".into());
             return;
         }
         let Some(root) = self.root() else { return };
@@ -893,6 +914,16 @@ mod tests {
         assert_eq!(sanitize("Vocals/My: Preset?"), "Vocals/My_ Preset_");
         assert_eq!(sanitize("../evil/../x"), "evil/x");
         assert_eq!(sanitize("  Spaces  "), "Spaces");
+    }
+
+    #[test]
+    fn reserved_folder_covers_its_subfolders_only() {
+        assert!(in_folder("Modules/Dynamics", Some("Modules")));
+        assert!(in_folder("modules", Some("Modules")));
+        assert!(!in_folder("Mine/Modules", Some("Modules")));
+        assert!(!in_folder("Modules 2", Some("Modules")));
+        assert!(!in_folder("", Some("Modules")));
+        assert!(!in_folder("Modules", None));
     }
 
     #[test]

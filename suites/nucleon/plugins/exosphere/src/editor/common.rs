@@ -4,6 +4,7 @@
 use super::plot::{self, Plot};
 use super::{Ctx, Overlay};
 use crate::factory::NOT_IN_PRESETS;
+use crate::module_factory;
 use crate::params::{ChannelModeParam, LaneSolo, ModuleKind, XoverParams};
 use craft_gui::presets::{PresetFile, StoredValue, EXTENSION};
 use egui::{pos2, vec2, Align, Align2, Color32, CornerRadius, FontId, Layout, Rect, RichText, Sense, Stroke, Ui, UiBuilder};
@@ -176,8 +177,12 @@ pub struct ModulePresets {
     pub message: String,
 }
 
+/// Where the user's module presets are kept, inside the presets folder. They aren't whole chains,
+/// so the chain preset browser leaves the folder out.
+pub const MODULE_FOLDER: &str = "Modules";
+
 fn module_dir(kind: ModuleKind) -> Option<PathBuf> {
-    craft_gui::presets::presets_dir(crate::factory::PLUGIN).map(|d| d.join("Modules").join(kind.name()))
+    craft_gui::presets::presets_dir(crate::factory::PLUGIN).map(|d| d.join(MODULE_FOLDER).join(kind.name()))
 }
 
 impl ModulePresets {
@@ -198,15 +203,29 @@ impl ModulePresets {
     }
 }
 
-/// The module presets window.
+/// The module presets window: the built-in presets, then the user's own.
 pub fn module_presets(ui: &mut Ui, c: &mut Ctx) {
     let Some(kind) = c.ui.module_presets.kind else { return };
     ui.label(RichText::new(format!("{} presets", kind.name())).strong());
     ui.add_space(4.0);
     let entries = c.ui.module_presets.entries.clone();
-    egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+    egui::ScrollArea::vertical().max_height(320.0).auto_shrink([false, true]).show(ui, |ui| {
+        ui.label(RichText::new("FACTORY").size(10.5).color(theme::GOLD));
+        for preset in module_factory::presets(kind) {
+            if ui.selectable_label(false, preset.name).clicked() {
+                apply_module_preset(c, kind, &module_factory::to_file(kind, preset));
+                c.ui.module_presets.message = format!("Loaded \"{}\"", preset.name);
+            }
+            ui.add_space(-7.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(6.0);
+                ui.label(RichText::new(preset.description).size(11.0).color(theme::TEXT_DIM));
+            });
+        }
+        ui.add_space(8.0);
+        ui.label(RichText::new("YOUR PRESETS").size(10.5).color(theme::GOLD));
         if entries.is_empty() {
-            ui.label(RichText::new("No presets yet: save the current settings below").color(theme::TEXT_DIM));
+            ui.label(RichText::new("None yet: save the current settings below").size(11.0).color(theme::TEXT_DIM));
         }
         for path in &entries {
             let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();

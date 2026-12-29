@@ -13,7 +13,7 @@ Mastering tools in a dark, analyzer-centered style: large spectrum displays, cya
 | <a href="../../tools/manuals/screens/exosphere_hero.png"><img src="../../tools/manuals/screens/exosphere_hero.png" alt="Exosphere" width="360"></a> | **Exosphere** (`plugins/exosphere`) | Mastering suite: a reorderable chain of up to 21 modules, an assistant (Navigator), reference tracks, codec preview, dither and full metering |
 | <a href="../../tools/manuals/screens/shellac_hero.png"><img src="../../tools/manuals/screens/shellac_hero.png" alt="Shellac" width="360"></a> | **Shellac** (`plugins/shellac`) | Record player emulator: decade, RPM, spindown, lo-fi sampler, wear, mechanical and electrical noise, dust, scratches and warp |
 
-The processing and panels are original designs. In debug builds, `FP_TEST_SIGNAL=1` feeds the standalone a test signal and `FP_ALL_MODULES=1` starts it with every module in the chain, and `FP_PRESET="<factory preset name>"` with that chain loaded. The user guide is `manuals/Nucleon Audio/Exosphere User Guide.pdf` (source: `tools/manuals/content/nucleon/exosphere.py`).
+The processing and panels are original designs. In debug builds, `FP_TEST_SIGNAL=1` feeds the standalone a test signal and `FP_ALL_MODULES=1` starts it with every module in the chain, `FP_OPEN=presets` opens the module preset window, and `FP_PRESET="<factory preset name>"` with that chain loaded. The user guide is `manuals/Nucleon Audio/Exosphere User Guide.pdf` (source: `tools/manuals/content/nucleon/exosphere.py`).
 
 ## Shellac
 
@@ -77,6 +77,7 @@ Listens to 4-60 s (10 by default) of the loudest part of a song, then builds and
 - **Source separation** (Source Focus, Mix Rebalance, Source EQ, Navigator vocal balance) is DSP, not machine learning: harmonic/percussive median filtering on an STFT, combined with stereo-center and register cues. It works best on conventional mixes with centered vocals
 - **Real-time safety**: nothing on the audio thread allocates or blocks; settings arrive through atomics, `try_lock` and lock-free rings. Debug builds assert this (`assert_process_allocs`). Every DSP module is boxed to keep the plugin struct small
 - **CPU**: about 9 % of one core at 48 kHz with all 21 modules in the chain (release build; `cargo test -p exosphere --release --lib cpu_per_module -- --ignored --nocapture` prints the cost of each)
+- **Module presets**: 127 built-in presets, 5 to 8 per module (`module_factory.rs`; the two equalizers share a set), listed above the user's own in the module's Presets window. Tests check that each one stays inside its module and does something sensible to the test signal
 - **Factory presets**: 16 chains in Starting Points, Genres, Repair and Character; a test plays the test signal through each one and checks the output
 - **Not stored in presets**: monitoring states (bypass, mono, swap, solo, delta, reference and codec playback). Match EQ snapshots and Navigator targets are saved with the session, not in preset files
 - The Codec Monitor runs at the session's sample rate rather than resampling to the codec's native rate

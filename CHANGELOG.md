@@ -9,6 +9,9 @@ reconstructed from the tagged history and GitHub Releases.
 
 ### Added
 
+- Exosphere: factory presets for every module, five to eight each, as starting points when you
+  build a chain by hand. Open them with **Presets** in a module's header; your own module presets
+  are listed below them.
 - Root contributor documentation: `AGENTS.md` as the working agreement for coding agents,
   `CLAUDE.md` as a pointer to it, `ARCHITECTURE.md` for the workspace design, and this
   changelog.
@@ -17,6 +20,10 @@ reconstructed from the tagged history and GitHub Releases.
 
 ### Fixed
 
+- Exosphere: your saved module presets no longer appear in the chain preset browser, where loading
+  one emptied the chain. They are still in the module's own **Presets** window.
+- Exosphere: the Retro Compressor's Auto Gain now holds the level at high ratios too; before, it
+  drove the compressor harder instead. Settings that use Auto Gain will play louder and compress less.
 - Pitch plugins (B-Pitch, B-Pitch RT, VocalPitch RT, VocalPitch Pro, B-Bender, B-Harmony, S-Stack,
   Chorale, Tandem and SoundSculptor): consonants such as "s" and "t" are recognized within a few
   milliseconds and left untuned, most noticeably in the live and low-latency modes. In high-quality

@@ -4,6 +4,7 @@
 mod editor;
 mod engine;
 mod factory;
+mod module_factory;
 mod modules;
 mod navigator;
 mod params;

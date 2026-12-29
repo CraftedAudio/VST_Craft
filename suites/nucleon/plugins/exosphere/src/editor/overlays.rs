@@ -125,6 +125,12 @@ fn window(ui: &mut Ui, c: &mut Ctx, anchor: Rect, width: f32, title: &str, add: 
 
 pub fn show(ui: &mut Ui, full: Rect, c: &mut Ctx) {
     sync_reference(c);
+    // Debug builds only: open with the module preset window (`FP_OPEN=presets`, for screenshots)
+    if cfg!(debug_assertions) && c.ui.module_presets.kind.is_none() && std::env::var("FP_OPEN").is_ok_and(|v| v == "presets") {
+        let kind = c.selected();
+        c.ui.module_presets.open(kind);
+        c.ui.overlay = Overlay::ModulePresets;
+    }
     match c.ui.overlay {
         Overlay::None => {}
         Overlay::Reference => window(ui, c, full, 720.0, "Reference", reference_window),
@@ -132,7 +138,7 @@ pub fn show(ui: &mut Ui, full: Rect, c: &mut Ctx) {
         Overlay::Dither => window(ui, c, full, 520.0, "Dither", dither_window),
         Overlay::Options => window(ui, c, full, 460.0, "Options", options_window),
         Overlay::MeterOptions => window(ui, c, full, 320.0, "Meter Options", meter_window),
-        Overlay::ModulePresets => window(ui, c, full, 380.0, "Module Presets", super::common::module_presets),
+        Overlay::ModulePresets => window(ui, c, full, 460.0, "Module Presets", super::common::module_presets),
     }
 }
 
