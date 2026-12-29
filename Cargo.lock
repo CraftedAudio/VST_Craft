@@ -556,6 +556,7 @@ name = "breakers_dsp"
 version = "0.3.0"
 dependencies = [
  "craft_dsp",
+ "hound",
  "num-complex",
  "realfft",
 ]

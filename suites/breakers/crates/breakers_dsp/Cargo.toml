@@ -12,3 +12,6 @@ publish = false
 craft_dsp = { workspace = true }
 num-complex = { workspace = true }
 realfft = { workspace = true }
+
+[dev-dependencies]
+hound = { workspace = true }

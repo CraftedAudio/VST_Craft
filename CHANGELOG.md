@@ -15,6 +15,12 @@ reconstructed from the tagged history and GitHub Releases.
 - README: replaced the duplicated directory tree with concise orientation bullets and links
   to the contributor documentation.
 
+### Fixed
+
+- B-Double: detuned and octave-down voices no longer roughen on certain notes (for example
+  around 82 Hz and 175 Hz). Voices now join whole cycles of the waveform. Latency and controls
+  are unchanged.
+
 ### Changed
 
 - Workspace tooling: `xtask` is now the default member, so `cargo run` lists the suites and

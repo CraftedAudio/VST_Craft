@@ -3,9 +3,11 @@
 //! and feedback. Low and high shelves color the voices; the direct signal passes untouched.
 //!
 //! Each voice is a two-tap splicing pitch shifter on its own delay line. The active tap drifts
-//! through a window of delays at the rate the pitch ratio asks for; before it runs off the edge a
-//! second tap starts at the point inside the window whose recent waveform best matches it, and
-//! the two cross-fade. The window length is set by Range: one period of the lowest frequency the
+//! through a window of delays at the rate the pitch ratio asks for; near the edge a second tap
+//! starts at the point inside the window whose waveform best matches it over most of a cycle
+//! or more, and the two cross-fade. When nothing matches well (a chord, a note change) the tap
+//! carries on a little past the edge, looking again for a better moment, before it has to jump.
+//! The window length is set by Range: one period of the lowest frequency the
 //! voices should handle (80 Hz or 20 Hz), and half of it plus a millisecond is the voices'
 //! inherent latency. With Align on, the direct signal is delayed by that latency (reported to the
 //! host) so voice delays can reach 0; with it off nothing is delayed and voices can come no
@@ -37,9 +39,16 @@ pub const MASTER_MIN_DB: f32 = -24.0;
 /// The shortest delay a tap reads at (ms) below the window.
 const FLOOR_MS: f32 = 1.0;
 /// Cross-fades last this share of the window.
-const FADE_SHARE: f64 = 0.3;
-/// The span of waveform compared when choosing a splice point (ms).
-const MATCH_MS: f32 = 2.5;
+const FADE_SHARE: f64 = 0.4;
+/// A tap may run past the window by this share of it while no good splice point turns up.
+const OVERRUN: f64 = 0.25;
+/// A splice this well matched (correlation) is taken at once; otherwise the voice looks again
+/// every so often (`Range::retry_ms`). Until the tap is far enough along to jump a whole cycle of the lowest
+/// notes, only a near-perfect match will do: a lesser one may be a ripple within the cycle.
+const GOOD_MATCH: f32 = 0.8;
+const SURE_MATCH: f32 = 0.95;
+/// The splice search runs first on a low-passed copy of the signal (Hz).
+const COARSE_LOWPASS: f32 = 1500.0;
 /// Glide time of delay changes (ms).
 const DELAY_GLIDE_MS: f32 = 60.0;
 /// Fade out and in around Range and Align changes (ms).
@@ -64,6 +73,40 @@ impl Range {
     /// The splicing window (ms).
     fn window_ms(self) -> f32 {
         2.0 * (self.latency_ms() - FLOOR_MS)
+    }
+
+    /// The rate of the splice search's first pass (Hz) and the time between searches (ms): the
+    /// long window has more to search, so it's done more coarsely and less often.
+    fn coarse_rate(self) -> f32 {
+        match self {
+            Range::Hz20 => 6000.0,
+            Range::Hz80 => 12_000.0,
+        }
+    }
+
+    fn retry_ms(self) -> f32 {
+        match self {
+            Range::Hz20 => 3.0,
+            Range::Hz80 => 1.0,
+        }
+    }
+
+    /// The longest cycle the voices splice whole (ms): 40 Hz and 80 Hz.
+    fn cycle_ms(self) -> f32 {
+        match self {
+            Range::Hz20 => 25.0,
+            Range::Hz80 => 12.5,
+        }
+    }
+
+    /// The span of waveform compared when choosing a splice point (ms): enough of the lowest
+    /// notes' cycle that a splice can't mistake one ripple of it for another, but no more, as
+    /// a voice that moves matches less well further back.
+    fn match_ms(self) -> f32 {
+        match self {
+            Range::Hz20 => 15.0,
+            Range::Hz80 => 7.5,
+        }
     }
 }
 
@@ -175,19 +218,27 @@ fn hermite(xm1: f32, x0: f32, x1: f32, x2: f32, t: f32) -> f32 {
 /// A circular buffer read at fractional delays.
 struct Line {
     buf: Vec<f32>,
+    /// The same signal low-passed, for the coarse splice search.
+    low: Vec<f32>,
+    low_state: [f32; 2],
+    low_coef: f32,
     mask: usize,
     /// Where the next sample goes.
     write: usize,
 }
 
 impl Line {
-    fn new(capacity: usize) -> Self {
+    fn new(capacity: usize, sample_rate: f32) -> Self {
         let size = capacity.next_power_of_two();
-        Self { buf: vec![0.0; size], mask: size - 1, write: 0 }
+        let low_coef = 1.0 - (-TAU * COARSE_LOWPASS / sample_rate).exp();
+        Self { buf: vec![0.0; size], low: vec![0.0; size], low_state: [0.0; 2], low_coef, mask: size - 1, write: 0 }
     }
 
     fn push(&mut self, x: f32) {
         self.buf[self.write] = x;
+        self.low_state[0] += (x - self.low_state[0]) * self.low_coef;
+        self.low_state[1] += (self.low_state[0] - self.low_state[1]) * self.low_coef;
+        self.low[self.write] = self.low_state[1];
         self.write = (self.write + 1) & self.mask;
     }
 
@@ -209,6 +260,8 @@ impl Line {
 
     fn clear(&mut self) {
         self.buf.fill(0.0);
+        self.low.fill(0.0);
+        self.low_state = [0.0; 2];
     }
 }
 
@@ -220,6 +273,10 @@ struct Voice {
     active: usize,
     /// Cross-fade progress (0..1) toward the active tap; 1 when not fading.
     fade: f64,
+    /// How alike the two taps are in this cross-fade (0..1), and the samples until the next
+    /// look for a splice point.
+    likeness: f32,
+    retry: u32,
     /// Current base delay (samples), gliding toward the target.
     base: f64,
     phase: f32,
@@ -231,12 +288,14 @@ struct Voice {
 }
 
 impl Voice {
-    fn new(capacity: usize) -> Self {
+    fn new(capacity: usize, sample_rate: f32) -> Self {
         Self {
-            line: Line::new(capacity),
+            line: Line::new(capacity, sample_rate),
             taps: [0.0; 2],
             active: 0,
             fade: 1.0,
+            likeness: 1.0,
+            retry: 0,
             base: 0.0,
             phase: 0.0,
             feedback_hp: Svf::default(),
@@ -327,16 +386,15 @@ pub struct Doubler {
     master: f32,
     glide: f64,
     gain_coef: f32,
-    match_buf: Vec<f32>,
 }
 
 impl Doubler {
     pub fn new(sample_rate: f32) -> Self {
-        let capacity = ((DELAY_MAX_MS + FLOOR_MS + 1.25 * Range::Hz20.window_ms() + 2.0 * MATCH_MS + 2.0) * 0.001 * sample_rate) as usize + 8;
+        let capacity = ((DELAY_MAX_MS + FLOOR_MS + 1.7 * Range::Hz20.window_ms() + Range::Hz20.match_ms() + 2.0) * 0.001 * sample_rate) as usize + 8;
         let direct_capacity = (Range::Hz20.latency_ms() * 0.001 * sample_rate) as usize + 2;
         let mut d = Self {
             sample_rate,
-            voices: (0..VOICES).map(|_| Voice::new(capacity)).collect(),
+            voices: (0..VOICES).map(|_| Voice::new(capacity, sample_rate)).collect(),
             direct: [DelayLine::new(direct_capacity), DelayLine::new(direct_capacity)],
             settings: DoublerSettings::default(),
             range: Range::Hz80,
@@ -351,7 +409,6 @@ impl Doubler {
             master: 1.0,
             glide: 1.0 - (-1.0 / (DELAY_GLIDE_MS as f64 * 0.001 * sample_rate as f64)).exp(),
             gain_coef: 1.0 - (-1.0 / (0.005 * sample_rate)).exp(),
-            match_buf: vec![0.0; (MATCH_MS * 0.001 * sample_rate) as usize + 1],
         };
         d.apply_switches(Range::Hz80, false);
         d
@@ -390,6 +447,7 @@ impl Doubler {
             v.taps = [window / 2.0; 2];
             v.active = 0;
             v.fade = 1.0;
+            v.retry = 0;
             v.base = base;
         }
     }
@@ -476,8 +534,14 @@ impl Doubler {
         let floor = self.floor;
         let fade_len = (FADE_SHARE * window).max(1.0);
         let lo_limit = -(floor - 3.0).max(0.0);
-        let hi_limit = 1.25 * window;
+        // The furthest a tap goes looking for a splice point, and where it lands at most
+        let hi_edge = (1.0 + OVERRUN) * window;
+        let hi_limit = hi_edge + FADE_SHARE * window;
         let sr = self.sample_rate;
+        let match_len = (self.range.match_ms() * 0.001 * sr) as usize;
+        let coarse = (sr / self.range.coarse_rate()) as usize;
+        let cycle = self.range.cycle_ms() as f64 * 0.001 * sr as f64;
+        let retry = (self.range.retry_ms() * 0.001 * sr) as u32;
         for i in 0..VOICES {
             let vs = s.voices[i];
             let base_target = self.base_target(&vs);
@@ -505,14 +569,24 @@ impl Doubler {
             v.taps[0] = (v.taps[0] + drift).clamp(lo_limit, hi_limit);
             v.taps[1] = (v.taps[1] + drift).clamp(lo_limit, hi_limit);
             if v.fade >= 1.0 {
-                let ahead = v.taps[v.active] + drift * fade_len;
-                if (drift > 0.0 && ahead >= window) || (drift < 0.0 && ahead <= 0.0) {
-                    let from = v.taps[v.active];
-                    let (lo, hi) = if drift > 0.0 { (0.1 * window, 0.5 * window) } else { (0.5 * window, 0.9 * window) };
-                    let to = best_match(&v.line, &mut self.match_buf, v.base + floor, from, lo, hi);
-                    v.active ^= 1;
-                    v.taps[v.active] = to;
-                    v.fade = 0.0;
+                let from = v.taps[v.active];
+                let travel = drift.abs() * fade_len;
+                let due = if drift > 0.0 { from + travel >= window } else { drift < 0.0 && from - travel <= 0.1 * window };
+                v.retry = if due { v.retry.saturating_sub(1) } else { 0 };
+                if due && v.retry == 0 {
+                    let last_chance = if drift > 0.0 { from + travel >= hi_edge } else { from - travel <= lo_limit + 1.0 };
+                    let (lo, hi) = if drift > 0.0 { (lo_limit, 0.6 * window) } else { (0.4 * window, hi_edge) };
+                    let ahead = (fade_len * ratio) as usize;
+                    let (to, likeness) = best_match(&v.line, match_len, ahead, v.base + floor, from, lo, hi, coarse);
+                    let reach = if drift > 0.0 { from - lo } else { hi - from };
+                    let enough = if reach >= cycle { GOOD_MATCH } else { SURE_MATCH };
+                    if last_chance || likeness >= enough {
+                        v.active ^= 1;
+                        v.taps[v.active] = to;
+                        v.fade = 0.0;
+                        v.likeness = likeness.max(0.0);
+                    }
+                    v.retry = retry;
                 }
             }
             v.base += (base_target - v.base) * self.glide;
@@ -521,7 +595,9 @@ impl Doubler {
                 v.fade = (v.fade + 1.0 / fade_len).min(1.0);
                 let t = (v.fade as f32) * FRAC_PI_2;
                 let (new_w, old_w) = (t.sin().powi(2), t.cos().powi(2));
-                v.line.read(at + v.taps[v.active]) * new_w + v.line.read(at + v.taps[v.active ^ 1]) * old_w
+                // Unlike waveforms add up to less than either: made up for, so the level holds
+                let level = 1.0 / (new_w * new_w + old_w * old_w + 2.0 * new_w * old_w * v.likeness).sqrt();
+                (v.line.read(at + v.taps[v.active]) * new_w + v.line.read(at + v.taps[v.active ^ 1]) * old_w) * level
             } else {
                 v.line.read(at + v.taps[v.active])
             };
@@ -589,57 +665,58 @@ fn direct_gains(s: &DoublerSettings, stereo_in: bool, stereo_out: bool) -> [f32;
     }
 }
 
-/// The tap offset in `lo..=hi` whose recent waveform best matches the one at `from`, so the
-/// splice joins like with like. `start` is the delay the offsets are measured from. The jump is
-/// a whole number of samples, so the waveforms line up exactly.
-fn best_match(line: &Line, scratch: &mut [f32], start: f64, from: f64, lo: f64, hi: f64) -> f64 {
-    let n = scratch.len();
-    let step = (n / 64).max(1);
+/// The tap offset in `lo..=hi` whose waveform best matches the one at `from`, so the splice joins
+/// like with like, and how well it does (the correlation, 1 = the same). `start` is the delay the
+/// offsets are measured from. `len` samples are compared: up to `ahead` of them are what the
+/// cross-fade is about to play, as far as both have been heard yet, the rest what came before.
+/// The search runs on every `step`th sample of the low-passed signal, then closes in on the
+/// winner at full resolution, to a fraction of a sample.
+#[allow(clippy::too_many_arguments)]
+fn best_match(line: &Line, len: usize, ahead: usize, start: f64, from: f64, lo: f64, hi: f64, step: usize) -> (f64, f32) {
+    let step = step.max(1);
     let reference = (start + from).round().max(1.0) as i64;
     let (j_lo, j_hi) = ((lo - from).ceil() as i64, (hi - from).floor() as i64);
-    let mid = (j_lo + j_hi) / 2;
-    let mut energy = 0.0f32;
-    for (k, r) in scratch.iter_mut().enumerate() {
-        *r = line.at(reference as usize + k);
-        energy += *r * *r;
+    let j_lo = j_lo.max(1 - reference);
+    if j_lo > j_hi {
+        return ((from + j_hi as f64).clamp(lo, hi), 0.0);
     }
-    if energy < 1e-9 || j_lo > j_hi {
-        return (from + mid as f64).clamp(lo, hi);
-    }
-    let score = |j: i64| {
-        let at = (reference + j).max(1) as usize;
-        let (mut dot, mut e) = (0.0f32, 0.0f32);
+    let score = |buf: &[f32], j: i64, step: usize| {
+        let newest = (ahead as i64).min(reference).min(reference + j);
+        let (a0, b0) = (reference - newest, reference + j - newest);
+        let (mut dot, mut ea, mut eb) = (0.0f32, 0.0f32, 0.0f32);
         let mut k = 0;
-        while k < n {
-            let b = line.at(at + k);
-            dot += scratch[k] * b;
-            e += b * b;
+        while k < len {
+            let a = buf[line.write.wrapping_sub(1 + a0 as usize + k) & line.mask];
+            let b = buf[line.write.wrapping_sub(1 + b0 as usize + k) & line.mask];
+            dot += a * b;
+            ea += a * a;
+            eb += b * b;
             k += step;
         }
-        if e < 1e-12 {
-            -1.0
-        } else {
-            dot / (e * energy / step as f32).sqrt()
-        }
+        // Near silence anything will do
+        if ea.max(eb) < 1e-9 { 1.0 } else { dot / (ea * eb).sqrt().max(1e-12) }
     };
-    let coarse = (step as i64 * 2).max(1);
-    let mut best = (mid, f32::MIN);
+    let mut best = (j_lo, f32::MIN);
     let mut j = j_lo;
     while j <= j_hi {
-        let c = score(j);
+        let c = score(&line.low, j, step);
         if c > best.1 {
             best = (j, c);
         }
-        j += coarse;
+        j += step as i64;
     }
     let center = best.0;
-    for j in (center - coarse).max(j_lo)..=(center + coarse).min(j_hi) {
-        let c = score(j);
+    let mut best = (center, f32::MIN);
+    for j in (center - step as i64).max(j_lo)..=(center + step as i64).min(j_hi) {
+        let c = score(&line.buf, j, 1);
         if c > best.1 {
             best = (j, c);
         }
     }
-    from + best.0 as f64
+    let (left, right) = (score(&line.buf, (best.0 - 1).max(j_lo), 1), score(&line.buf, (best.0 + 1).min(j_hi), 1));
+    let den = left - 2.0 * best.1 + right;
+    let part = if best.0 > j_lo && best.0 < j_hi && den < -1e-9 { (0.5 * (left - right) / den).clamp(-0.5, 0.5) } else { 0.0 };
+    (from + best.0 as f64 + part as f64, best.1)
 }
 
 #[cfg(test)]
@@ -735,6 +812,34 @@ mod tests {
         let (lo, hi) = rms.iter().fold((f32::MAX, 0.0f32), |(a, b), &r| (a.min(r), b.max(r)));
         // Splices land in phase, so the level barely dips
         assert!(lo > 0.85 * hi, "rms {lo}..{hi}");
+    }
+
+    /// Every note keeps to its shifted partials, wherever its cycle falls against the splicing
+    /// window: a splice that joins different parts of the cycle spreads energy between them.
+    #[test]
+    fn splices_join_whole_cycles_on_every_note() {
+        for f0 in [82.0f32, 98.0, 123.0, 147.0, 175.0, 185.0, 233.0, 330.0] {
+            // A voice-like tone: strong ripples at a formant inside each cycle
+            let partials: Vec<(f32, f32)> = (1..=20).map(|k| (k as f32 * f0, 1.0 / (1.0 + ((k as f32 * f0 - 650.0) / 90.0).powi(2)) + 0.1 / k as f32)).collect();
+            let level: f32 = partials.iter().map(|p| p.1).sum();
+            for (cents, octave) in [(8.0, false), (-30.0, false), (100.0, false), (0.0, true)] {
+                let s = solo(VoiceSettings { detune: cents, octave, ..Default::default() });
+                let input = |n: usize| partials.iter().map(|(f, a)| a / level * (std::f64::consts::TAU * *f as f64 * n as f64 / SR as f64).sin() as f32).sum();
+                let y = mono(&run(&s, input, 72_000));
+                // Shifted cleanly, the output repeats every cycle of the shifted note
+                let period = SR as f64 / f0 as f64 / (cents as f64 / 1200.0).exp2() * if octave { 2.0 } else { 1.0 };
+                let (mut e, mut all) = (0.0f64, 0.0f64);
+                for n in 9600..y.len() {
+                    let at = n as f64 - period;
+                    let (i, t) = (at.floor() as usize, at.fract() as f32);
+                    let d = y[n] - hermite(y[i - 1], y[i], y[i + 1], y[i + 2], t);
+                    e += (d * d) as f64;
+                    all += (y[n] * y[n]) as f64;
+                }
+                let db = 10.0 * (e / all).log10();
+                assert!(db < -30.0, "{f0} Hz, {cents} cents, octave {octave}: {db:.1} dB");
+            }
+        }
     }
 
     #[test]
@@ -840,5 +945,25 @@ mod tests {
         }
         let secs = t.elapsed().as_secs_f64();
         println!("6 voices: {:.2}% of a core ({acc})", secs / 10.0 * 100.0);
+        // The worst case: noise never matches, so every voice searches as often as it may
+        for range in [Range::Hz80, Range::Hz20] {
+            s.range = range;
+            s.voices.iter_mut().for_each(|v| *v = VoiceSettings { octave: true, ..Default::default() });
+            d.set(&s);
+            d.snap();
+            let mut seed = 1u32;
+            let (mut total, mut worst) = (0.0f64, 0.0f64);
+            for _ in 0..n / 64 {
+                let t = std::time::Instant::now();
+                for _ in 0..64 {
+                    seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    d.process([seed as f32 / u32::MAX as f32 - 0.5; 2], 2, true, &mut m);
+                }
+                let e = t.elapsed().as_secs_f64();
+                total += e;
+                worst = worst.max(e);
+            }
+            println!("6 octave voices on noise, {range:?}: {:.2}% of a core, worst 64-sample block {:.0} us of 1333", total * 10.0, worst * 1e6);
+        }
     }
 }

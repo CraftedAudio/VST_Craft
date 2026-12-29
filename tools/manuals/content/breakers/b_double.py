@@ -17,7 +17,7 @@ MANUAL = {
     ],
     "unique": [
         ("Six voices", "Two more than the classic four-voice layout, each with its own gain, pan, delay, detune, modulation, feedback and octave."),
-        ("Detune without the swirl", "A splicing pitch shifter that joins each splice where the waveform matches, so small detunes stay smooth and in tune."),
+        ("Detune without the swirl", "A splicing pitch shifter that joins whole cycles of the waveform, so every note stays smooth and in tune."),
         ("Draw it on the graphs", "Drag voices on the pan/gain half circle and the delay/detune graph, and the shelf markers on the EQ graph."),
         ("Align the direct signal", "Line the dry signal up with the voices, with host latency compensation, so voices can sit right on top of it."),
         ("Live pitch display", "See each voice's pitch move with its modulation, on the graph and beside each strip."),
@@ -177,7 +177,7 @@ MANUAL = {
         ("Channels", "Mono, mono to stereo, stereo."),
         ("Voices", "6 (1 to 4 on by default)."),
         ("Per voice", "Gain 0 to -48 dB, pan 45 degrees each way, delay 0 to 100 ms, feedback 0 to 100 %, octave down, detune -100 to +100 cents, modulation depth -200 to +200 cents at 0.1 to 400 Hz, stereo input L / L+R / R."),
-        ("Pitch shifter", "Two-tap splicing with waveform-matched splice points; window of one period of the Range frequency."),
+        ("Pitch shifter", "Two-tap splicing at waveform-matched points, a whole number of cycles apart on pitched notes; window of one period of the Range frequency."),
         ("Direct", "Gain 0 to -48 dB, pan or balance, Align on/off."),
         ("Voice EQ", "Low and high shelves, +12 to -88 dB, 16 Hz to 21.4 kHz."),
         ("Feedback high-pass", "16 Hz to 21.4 kHz, 12 dB/octave."),
