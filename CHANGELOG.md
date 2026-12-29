@@ -17,6 +17,10 @@ reconstructed from the tagged history and GitHub Releases.
 
 ### Fixed
 
+- Pitch plugins (B-Pitch, B-Pitch RT, VocalPitch RT, VocalPitch Pro, B-Bender, B-Harmony, S-Stack,
+  Chorale, Tandem and SoundSculptor): consonants such as "s" and "t" are recognized within a few
+  milliseconds and left untuned, most noticeably in the live and low-latency modes. In high-quality
+  modes, consonants and pauses now cross-fade to the original sound, lined up in time.
 - EraVerb: reverb tails in the 1970s color stay clean as they fade, and fade further before they
   end, instead of turning noisy. Loud sounds keep their grain, and the Grit modes and Cloister are unchanged.
 - B-Double: detuned and octave-down voices no longer roughen on certain notes (for example

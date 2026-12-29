@@ -16,6 +16,19 @@
 //! labeled as note transitions when the input's pitch moves more than 0.7 semitones within
 //! 40 ms either side. For `identity` it also gives the error against the delayed input.
 //!
+//! With `LAB_LATENCY=live,low,high` the `identity`, `graph`, `hard` and `auto` modes run at each of
+//! those latencies. Every mode also reports on consonants (stretches of 20 ms or more of bright
+//! noise, found in the recording itself):
+//! - for how long after a sung note ends its noise is still cut into pitched grains;
+//! - noise grains shifted in all, and, the opposite mistake, clearly periodic grains left alone;
+//! - how far the output there is from the delayed input (dB; only High can line up with it).
+//!
+//! `LAB_BLEED=synth` (drums, bass and guitar made here) or `LAB_BLEED=<wav>` mixes a band into
+//! the take at -18, -12 and -6 dB against the voice and reports how the tracked pitch differs
+//! from the clean take's. `LAB_SECONDS` limits the length of each take.
+//!
+//! Several takes run side by side, one process each, on half the processor's cores.
+//!
 //! The outputs are written as WAVs for listening, and the worst moments are listed by time.
 
 use craft_tune::correct::CorrectSettings;
@@ -249,8 +262,181 @@ fn lag_track(x: &[f32], y: &[f32], lat: usize, sr: f32, inp: &[Option<Frame>]) -
     out
 }
 
-fn settings(retune: Option<f32>) -> TunerSettings {
-    let mut s = TunerSettings { range: VocalRange::AltoTenor, latency: LatencyMode::High, ..Default::default() };
+/// A stretch of bright noise (samples).
+struct Consonant {
+    from: usize,
+    to: usize,
+}
+
+/// Stretches of at least 20 ms where 5 ms frames have most of their energy up high (a mean
+/// frequency above 3.3 kHz), within 43 dB of the loudest moment.
+fn consonants(x: &[f32], sr: f32) -> Vec<Consonant> {
+    let ms = (sr / 1000.0) as usize;
+    let sums: Vec<(f32, f32)> = (0..(x.len() - 1) / ms).map(|k| (k * ms..(k + 1) * ms).fold((0.0, 0.0), |(e, d), i| (e + x[i] * x[i], d + (x[i + 1] - x[i]).powi(2)))).collect();
+    let loudest = sums.iter().map(|s| s.0).fold(0.0, f32::max);
+    let bright: Vec<bool> = sums
+        .windows(5)
+        .map(|w| {
+            let (e, d) = w.iter().fold((1e-12, 0.0), |a, s| (a.0 + s.0, a.1 + s.1));
+            e > 5.0 * 5e-5 * loudest && (d / e).sqrt() / std::f32::consts::TAU * sr > 3300.0
+        })
+        .collect();
+    let mut out = Vec::new();
+    let mut k = 0;
+    while k < bright.len() {
+        if !bright[k] {
+            k += 1;
+            continue;
+        }
+        let from = k;
+        while k < bright.len() && bright[k..(k + 4).min(bright.len())].iter().any(|b| *b) {
+            k += 1;
+        }
+        if k - from >= 20 {
+            out.push(Consonant { from: from * ms + 5 * ms / 2, to: k * ms + 5 * ms / 2 });
+        }
+    }
+    out
+}
+
+/// How well the cycles either side of `at` match, at a period near `period`.
+fn repeats(x: &[f32], at: usize, period: f32) -> f32 {
+    let p = period.round() as usize;
+    (p - p / 12..=p + p / 12)
+        .step_by((p / 60).max(1))
+        .map(|q| {
+            if at < q || at + q > x.len() {
+                return 1.0;
+            }
+            let (mut ab, mut aa, mut bb) = (0.0f32, 1e-12f32, 1e-12f32);
+            for (a, b) in x[at - q..at].iter().zip(&x[at..at + q]) {
+                ab += a * b;
+                aa += a * a;
+                bb += b * b;
+            }
+            ab / (aa * bb).sqrt()
+        })
+        .fold(0.0, f32::max)
+}
+
+/// What the grains did around consonants (see the top of the file).
+fn consonant_report(x: &[f32], y: &[f32], sr: f32, grains: &[craft_dsp::psola::lab::Grain]) -> String {
+    let ms = sr / 1000.0;
+    let mut g: Vec<_> = grains.iter().filter(|g| g.mark >= 0.0 && (g.mark as usize) < x.len()).collect();
+    g.sort_by(|a, b| a.mark.total_cmp(&b.mark));
+    let within = |from: f64, to: f64| &g[g.partition_point(|g| g.mark < from)..g.partition_point(|g| g.mark < to)];
+    let found = consonants(x, sr);
+    let mut after = Vec::new();
+    let mut noise = 0;
+    let (mut same, mut off) = (0.0f64, 0.0f64);
+    let mut worst = (0.0f32, 0.0f32);
+    for c in &found {
+        let inside = within(c.from as f64, c.to as f64);
+        let sung_before = within(c.from as f64 - 40.0 * ms as f64, c.from as f64).iter().any(|g| g.voiced);
+        let (mut last, mut going) = (c.from as f32, true);
+        for g in inside {
+            if !g.voiced {
+                going = false;
+            } else if repeats(x, g.mark as usize, g.period) < 0.4 {
+                noise += 1;
+                if going {
+                    last = g.mark as f32 + g.period / 2.0;
+                }
+            }
+        }
+        if sung_before {
+            let t = (last - c.from as f32) / ms;
+            after.push(t);
+            if t > worst.0 {
+                worst = (t, c.from as f32 / sr);
+            }
+        }
+        // Past the first 15 ms, against the input
+        for i in c.from + (15.0 * ms) as usize..c.to.min(y.len()) {
+            same += (x[i] as f64).powi(2);
+            off += (x[i] as f64 - y[i] as f64).powi(2);
+        }
+    }
+    let dropped = g.iter().filter(|g| !g.voiced && x[(g.mark as usize).saturating_sub(200)..(g.mark as usize + 200).min(x.len())].iter().any(|v| v.abs() > 0.02) && repeats(x, g.mark as usize, g.period) > 0.85).count();
+    let over = |t: f32| after.iter().filter(|v| **v > t).count();
+    format!(
+        "           consonants: {} after a note, still shifted >10 ms {}, >20 ms {} (worst {:.0} ms at {:.2} s); noise grains shifted {noise}; periodic grains left alone {dropped} of {}; off the input {:.1} dB",
+        after.len(),
+        over(10.0),
+        over(20.0),
+        worst.0,
+        worst.1,
+        g.len(),
+        10.0 * (off / same.max(1e-12)).max(1e-12).log10()
+    )
+}
+
+/// A band for `n` samples: kick, snare and hats at 110 BPM, an eighth-note bass and strummed
+/// guitar chords.
+fn synth_band(n: usize, sr: f32) -> Vec<f32> {
+    let beat = 60.0 / 110.0;
+    let chords = [[110.0f32, 164.8, 220.0, 277.2], [146.8, 220.0, 293.7, 370.0], [98.0, 146.8, 196.0, 246.9], [82.4, 123.5, 164.8, 207.7]];
+    let mut seed = 7u32;
+    (0..n)
+        .map(|i| {
+            let t = i as f32 / sr;
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let white = seed as f32 / u32::MAX as f32 * 2.0 - 1.0;
+            let chord = chords[(t / (4.0 * beat)) as usize % 4];
+            let (b, e) = (t % (2.0 * beat), t % (0.5 * beat));
+            let tone = |f: f32, t: f32, d: f32, h: usize| (1..=h).map(|k| (std::f32::consts::TAU * f * k as f32 * t).sin() * (-t * d * k as f32).exp() / k as f32).sum::<f32>();
+            let kick = (std::f32::consts::TAU * (50.0 * b + 4.0 * (1.0 - (-b * 30.0).exp()))).sin() * (-b * 9.0).exp();
+            let s = (t + beat) % (2.0 * beat);
+            let snare = (0.8 * white + 0.4 * (std::f32::consts::TAU * 190.0 * s).sin()) * (-s * 18.0).exp();
+            let hat = 0.3 * white * (-e * 60.0).exp();
+            let strum: f32 = chord.iter().enumerate().map(|(k, f)| { let u = t % beat - 0.012 * k as f32; if u > 0.0 { tone(*f, u, 1.5, 6) } else { 0.0 } }).sum();
+            0.8 * kick + 0.6 * snare + hat + 0.5 * tone(chord[0] * 0.5, e, 3.0, 5) + 0.25 * strum
+        })
+        .collect()
+}
+
+/// The pitch the tuner follows, per hop.
+fn tracked(x: &[f32], sr: f32) -> Vec<Option<f32>> {
+    let mut t = Tuner::new(sr, 1);
+    t.set(&settings(None, LatencyMode::Live));
+    let (mut out, mut last) = (Vec::new(), 0);
+    for v in x {
+        t.process(&mut [*v]);
+        if t.hops() != last {
+            last = t.hops();
+            out.push(t.meters().detected);
+        }
+    }
+    out
+}
+
+/// Tracking with a band mixed in, against the clean take (only where there is some voice).
+fn bleed_report(x: &[f32], sr: f32, source: &str) {
+    let band = if source == "synth" { synth_band(x.len(), sr) } else { read(Path::new(source)).0 };
+    let rms = |v: &[f32]| {
+        let loud: Vec<f32> = v.chunks(2048).map(|c| c.iter().map(|s| s * s).sum::<f32>() / c.len() as f32).filter(|e| *e > 1e-5).collect();
+        (loud.iter().sum::<f32>() / loud.len().max(1) as f32).sqrt()
+    };
+    let gain = rms(x) / rms(&band).max(1e-9);
+    let clean = tracked(x, sr);
+    for db in [-18.0f32, -12.0, -6.0] {
+        let g = gain * 10f32.powf(db / 20.0);
+        let mix: Vec<f32> = x.iter().enumerate().map(|(i, v)| v + g * band[i % band.len()]).collect();
+        let (mut sung, mut lost, mut wrong, mut rests, mut false_voice) = (0, 0, 0, 0, 0);
+        for (a, b) in clean.iter().zip(tracked(&mix, sr)) {
+            match (a, b) {
+                (Some(_), None) => { sung += 1; lost += 1 }
+                (Some(a), Some(b)) => { sung += 1; wrong += ((a - b).abs() > 0.5) as usize }
+                (None, b) => { rests += 1; false_voice += b.is_some() as usize }
+            }
+        }
+        let pc = |a: usize, b: usize| 100.0 * a as f32 / b.max(1) as f32;
+        println!("  bleed {db:>3} dB   sung: lost {:>4.1} %, wrong pitch {:>4.1} %   rests: tuned anyway {:>4.1} %", pc(lost, sung), pc(wrong, sung), pc(false_voice, rests));
+    }
+}
+
+fn settings(retune: Option<f32>, latency: LatencyMode) -> TunerSettings {
+    let mut s = TunerSettings { range: VocalRange::AltoTenor, latency, ..Default::default() };
     if let Some(r) = retune {
         s.correct = CorrectSettings { retune_s: r, preserve_vibrato: false, ..Default::default() };
     }
@@ -275,7 +461,7 @@ fn pitch_curve(inp: &[Option<Frame>], n: usize, sr: f32) -> Vec<Option<f32>> {
 fn run_bpitch(x: &[f32], sr: f32) -> (Vec<f32>, usize) {
     use craft_tune::graph::Track;
     use craft_tune::segment::{self, NoteParams, SegParams};
-    let s = settings(Some(0.0));
+    let s = settings(Some(0.0), LatencyMode::High);
     let lat = Tuner::latency_for(&s, sr);
     let hop = (craft_tune::tuner::HOP_S * sr).round() as i64;
     let hop_s = hop as f32 / sr;
@@ -354,14 +540,14 @@ fn run_bpitch(x: &[f32], sr: f32) -> (Vec<f32>, usize) {
     (y, lat)
 }
 
-fn run(x: &[f32], sr: f32, mode: &str, inp: &[Option<Frame>]) -> (Vec<f32>, usize) {
+fn run(x: &[f32], sr: f32, mode: &str, latency: LatencyMode, inp: &[Option<Frame>]) -> (Vec<f32>, usize) {
     if mode == "bpitch" {
         return run_bpitch(x, sr);
     }
     let s = match mode {
-        "hard" => settings(Some(0.0)),
-        "auto" => settings(None),
-        _ => settings(Some(0.0)),
+        "hard" => settings(Some(0.0), latency),
+        "auto" => settings(None, latency),
+        _ => settings(Some(0.0), latency),
     };
     let mut t = Tuner::new(sr, 1);
     t.set(&s);
@@ -411,7 +597,7 @@ fn main() {
                     if t < 0.0 { 0.0 } else { (1..8).map(|k| (std::f32::consts::TAU * f0 * k as f32 * t).sin() / k as f32).sum::<f32>() * 0.2 }
                 })
                 .collect();
-            let (y, lat) = run(&x, sr, "identity", &[]);
+            let (y, lat) = run(&x, sr, "identity", LatencyMode::High, &[]);
             let first = |v: &[f32]| v.iter().position(|s| s.abs() > 0.02).unwrap();
             // Steady-state lag: best match over a late stretch
             let i = (1.5 * sr) as usize;
@@ -426,14 +612,51 @@ fn main() {
         }
         return;
     }
+    // Several takes: one process each (the grain trace is shared within a process)
+    let index = std::env::var("LAB_INDEX").ok().and_then(|v| v.parse::<usize>().ok());
+    if files.len() > 1 {
+        let at_once = std::thread::available_parallelism().map_or(1, |c| c.get() / 2).max(1);
+        for (start, group) in files.chunks(at_once).enumerate() {
+            let jobs: Vec<_> = group
+                .iter()
+                .enumerate()
+                .map(|(k, f)| {
+                    let mut c = std::process::Command::new(std::env::current_exe().unwrap());
+                    c.arg(f).arg(&out_dir).env("LAB_INDEX", (start * at_once + k).to_string());
+                    c.stdout(std::process::Stdio::piped()).spawn().expect("start a take")
+                })
+                .collect();
+            for j in jobs {
+                let out = j.wait_with_output().unwrap();
+                print!("{}", String::from_utf8_lossy(&out.stdout));
+                assert!(out.status.success(), "a take failed");
+            }
+        }
+        return;
+    }
+    let latencies: Vec<String> = std::env::var("LAB_LATENCY").unwrap_or_else(|_| "high".into()).split(',').map(String::from).collect();
+    let runs: Vec<(&String, &String)> = modes.iter().flat_map(|m| latencies.iter().filter(move |l| m != "bpitch" || *l == "high").map(move |l| (m, l))).collect();
     for (n, f) in files.iter().enumerate() {
+        let n = index.unwrap_or(n);
         let (mut x, sr) = read(f);
         x.truncate((max_s * sr) as usize);
         let inp = analyze(&x, sr);
         println!("== [{}] {} ({:.1} s)", n + 1, f.file_name().unwrap().to_string_lossy(), x.len() as f32 / sr);
-        for mode in &modes {
+        if let Ok(source) = std::env::var("LAB_BLEED") {
+            bleed_report(&x, sr, &source);
+        }
+        for (mode, latency) in runs.iter().copied() {
+            let (tag, latency) = match latency.as_str() {
+                "live" => (format!("_live{tag}"), LatencyMode::Live),
+                "low" => (format!("_low{tag}"), LatencyMode::Low),
+                "high" => (tag.clone(), LatencyMode::High),
+                l => panic!("LAB_LATENCY: {l}?"),
+            };
+            if latencies.len() > 1 {
+                println!("  {latency:?}:");
+            }
             craft_dsp::psola::lab::start();
-            let (y, lat) = run(&x, sr, mode, &inp);
+            let (y, lat) = run(&x, sr, mode, latency, &inp);
             let grains = craft_dsp::psola::lab::take();
             // LAB_GRAINS="file:mode:from:to" lists the grains laid down then (seconds)
             if let Ok(d) = std::env::var("LAB_GRAINS") {
@@ -530,6 +753,7 @@ fn main() {
                 }
             }
             println!();
+            println!("{}", consonant_report(&x, aligned, sr, &grains));
             // LAB_DETAIL="file:mode:from:to" prints frame by frame (seconds)
             if let Ok(d) = std::env::var("LAB_DETAIL") {
                 let p: Vec<&str> = d.split(':').collect();

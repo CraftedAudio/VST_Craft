@@ -22,7 +22,10 @@
 //! real time moves the formants independently. Unvoiced sounds (no pitch) pass through at
 //! their own pitch, which keeps consonants natural; whether a grain is voiced is looked up at
 //! the time it was sung, so the detector's lag doesn't shift voicing changes when there is
-//! look-ahead.
+//! look-ahead. The detector hears a consonant tens of milliseconds late, too late for a shifter
+//! with little look-ahead, so the analysis also listens for noise itself: sound that is bright
+//! and whose latest cycle no longer repeats the one before passes unshifted within a few
+//! milliseconds, whatever the detector still says.
 //!
 //! One [`Analysis`] feeds any number of [`Voice`]s.
 
@@ -53,6 +56,61 @@ const REMARK_LN: f32 = 0.06;
 const MARK_SLIP: f64 = 0.15;
 /// Samples compared per candidate in the coarse search (the cycle is subsampled to this).
 const MATCH_POINTS: usize = 96;
+
+/// The noise check (see `Analysis::check_noise`): how often it runs, and how much of the newest
+/// sound it looks at (seconds).
+const NOISE_CHECK_S: f32 = 0.001;
+const NOISE_FRAME_S: f32 = 0.005;
+/// Bright enough to be a consonant: the mean frequency (Hz) where noise can start, and the lower
+/// one where it has certainly ended.
+const NOISE_BRIGHT_HZ: f32 = 3000.0;
+const NOISE_DULL_HZ: f32 = 2400.0;
+/// Noise repeats itself less than this from one cycle to the next (correlation); past the
+/// second value it's a voice again.
+const NOISE_REPEATS: f32 = 0.5;
+const VOICE_REPEATS: f32 = 0.65;
+/// Quieter than this (mean square, -60 dBFS) nothing is checked.
+const NOISE_FLOOR: f32 = 1e-6;
+/// After this many unvoiced grains in a row the voice has stopped, noise or not.
+const PAUSE_GRAINS: u32 = 4;
+
+/// Moments something was switched on or off, newest at `head`.
+#[derive(Debug, Clone)]
+struct Switches {
+    at: [(u64, bool); VOICING],
+    head: usize,
+    count: usize,
+}
+
+impl Switches {
+    fn new() -> Self {
+        Self { at: [(0, false); VOICING], head: 0, count: 0 }
+    }
+
+    fn latest(&self) -> bool {
+        self.count > 0 && self.at[self.head].1
+    }
+
+    /// Times never run backwards: one before the latest counts as the same moment.
+    fn push(&mut self, at: u64, on: bool) {
+        let at = if self.count > 0 { at.max(self.at[self.head].0) } else { at };
+        self.head = (self.head + 1) % VOICING;
+        self.at[self.head] = (at, on);
+        self.count = (self.count + 1).min(VOICING);
+    }
+
+    /// The state at `pos`: off before the first switch; before the oldest one kept, as that
+    /// one says.
+    fn at(&self, pos: u64) -> bool {
+        for k in 0..self.count {
+            let (at, on) = self.at[(self.head + VOICING - k) % VOICING];
+            if at <= pos {
+                return on;
+            }
+        }
+        self.count == VOICING && self.at[(self.head + 1) % VOICING].1
+    }
+}
 
 /// How a voice spaces its grains.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -91,10 +149,14 @@ pub struct Analysis {
     prev: Option<(f64, f64)>,
     /// Marks are being placed again from `next_mark` (see `remark_from`).
     remarking: bool,
-    /// (sample time, voiced) from the detector, newest at `voicing_head`.
-    voicing: [(u64, bool); VOICING],
-    voicing_head: usize,
-    voicing_count: usize,
+    /// Voiced, from the detector.
+    voicing: Switches,
+    /// Noise, heard here (see `check_noise`): samples to the next check, and checks in a row
+    /// that disagreed with the state.
+    noise: Switches,
+    noise_wait: usize,
+    noise_votes: u8,
+    sample_rate: f32,
     formant_min: f32,
     max_period: f32,
     /// Unique to this analysis since its last reset (keys the formant shifter's cache).
@@ -138,9 +200,11 @@ impl Analysis {
             guided: false,
             prev: None,
             remarking: false,
-            voicing: [(0, false); VOICING],
-            voicing_head: 0,
-            voicing_count: 0,
+            voicing: Switches::new(),
+            noise: Switches::new(),
+            noise_wait: 0,
+            noise_votes: 0,
+            sample_rate,
             formant_min,
             max_period,
             id: fresh_id(),
@@ -171,7 +235,10 @@ impl Analysis {
         self.prev = None;
         self.remarking = false;
         self.guided = false;
-        self.voicing_count = 0;
+        self.voicing = Switches::new();
+        self.noise = Switches::new();
+        self.noise_wait = 0;
+        self.noise_votes = 0;
         self.id = fresh_id();
     }
 
@@ -184,7 +251,7 @@ impl Analysis {
     /// [`Analysis::time`]), or None when unvoiced there. The period guides the marks; the
     /// voicing applies to grains from `at` on.
     pub fn set_period_at(&mut self, period: Option<f32>, at: u64) {
-        let was_voiced = self.voicing_count > 0 && self.voicing[self.voicing_head].1;
+        let was_voiced = self.voicing.latest();
         let (old, was_guided) = (self.period, self.guided);
         if let Some(p) = period {
             self.period = p.max(16.0);
@@ -197,11 +264,7 @@ impl Analysis {
                 self.remark_from(at as f64, onset);
             }
         }
-        let voiced = period.is_some();
-        let at = if self.voicing_count > 0 { at.max(self.voicing[self.voicing_head].0) } else { at };
-        self.voicing_head = (self.voicing_head + 1) % VOICING;
-        self.voicing[self.voicing_head] = (at, voiced);
-        self.voicing_count = (self.voicing_count + 1).min(VOICING);
+        self.voicing.push(at, period.is_some());
     }
 
     /// Drops the marks from sample time `from` on and places them again from there (on the next
@@ -234,16 +297,59 @@ impl Analysis {
         self.remarking = true;
     }
 
-    /// Whether the voice was voiced at sample time `pos`. Before the first report it wasn't;
-    /// before the oldest one kept, it was as that one says.
+    /// Whether the voice was voiced at sample time `pos`: the detector followed a pitch then, and
+    /// it wasn't noise.
     fn voiced_at(&self, pos: u64) -> bool {
-        for k in 0..self.voicing_count {
-            let (at, v) = self.voicing[(self.voicing_head + VOICING - k) % VOICING];
-            if at <= pos {
-                return v;
-            }
+        self.voicing.at(pos) && !self.noise.at(pos)
+    }
+
+    /// Listens to the newest few milliseconds for a consonant: bright, and not repeating from one
+    /// cycle to the next. Both are needed: a note change also stops repeating for a moment, but
+    /// it isn't bright, and a bright vowel or a buzzing "z" still repeats.
+    fn check_noise(&mut self) {
+        let frame = (NOISE_FRAME_S * self.sample_rate) as usize;
+        if !self.guided || self.t < 2 * (self.max_period as u64 + frame as u64) {
+            return;
         }
-        self.voicing_count == VOICING && self.voicing[(self.voicing_head + 1) % VOICING].1
+        let at = |k: usize| self.buf[(self.t as usize - 1 - k) & self.mask];
+        let (mut e, mut d) = (0.0f32, 0.0f32);
+        for k in 0..frame {
+            e += at(k) * at(k);
+            d += (at(k) - at(k + 1)).powi(2);
+        }
+        let on = self.noise.latest();
+        let hz = (d / e.max(1e-12)).sqrt() / std::f32::consts::TAU * self.sample_rate;
+        let noisy = e > NOISE_FLOOR * frame as f32
+            && hz > if on { NOISE_DULL_HZ } else { NOISE_BRIGHT_HZ }
+            && self.repeats() < if on { VOICE_REPEATS } else { NOISE_REPEATS };
+        if noisy == on {
+            self.noise_votes = 0;
+            return;
+        }
+        self.noise_votes += 1;
+        if self.noise_votes >= 2 {
+            self.noise_votes = 0;
+            self.noise.push(self.t.saturating_sub(frame as u64), noisy);
+        }
+    }
+
+    /// How well the newest cycle matches the one before it (the best correlation near the
+    /// period being followed).
+    fn repeats(&self) -> f32 {
+        let p = (self.period.min(self.max_period).round() as usize).max(16);
+        let newest = self.t as usize - 1;
+        let mut best = 0.0f32;
+        for lag in (p - p / 12..=p + p / 12).step_by((p / 60).max(1)) {
+            let (mut ab, mut aa, mut bb) = (0.0f32, 1e-12f32, 1e-12f32);
+            for k in 0..p {
+                let (a, b) = (self.buf[(newest - k) & self.mask], self.buf[(newest - k - lag) & self.mask]);
+                ab += a * b;
+                aa += a * a;
+                bb += b * b;
+            }
+            best = best.max(ab / (aa * bb).sqrt());
+        }
+        best
     }
 
     /// The input as it was `latency` samples ago (aligned with the voices' output).
@@ -278,6 +384,11 @@ impl Analysis {
         self.lp_state += (x - self.lp_state) * self.lp_coef;
         self.lp[i] = self.lp_state;
         self.t += 1;
+        self.noise_wait += 1;
+        if self.noise_wait as f32 >= NOISE_CHECK_S * self.sample_rate {
+            self.noise_wait = 0;
+            self.check_noise();
+        }
         self.place_marks();
     }
 
@@ -697,18 +808,21 @@ pub struct Voice {
     reshaping: bool,
     /// The mark the last grain was cut at.
     last_mark: Option<Mark>,
+    /// Unvoiced grains laid down in a row.
+    unvoiced: u32,
 }
 
 impl Voice {
     pub fn new(analysis: &Analysis) -> Self {
         let len = analysis.buf.len();
-        Self { acc: vec![0.0; len], mask: len - 1, next: 0.0, started: false, last_u: 0, written: 0, reshaping: false, last_mark: None }
+        Self { acc: vec![0.0; len], mask: len - 1, next: 0.0, started: false, last_u: 0, written: 0, reshaping: false, last_mark: None, unvoiced: 0 }
     }
 
     pub fn reset(&mut self) {
         self.acc.fill(0.0);
         self.started = false;
         self.last_mark = None;
+        self.unvoiced = 0;
     }
 
     /// The next output sample. `ratio` is the pitch factor (2 = an octave up), `formant` the
@@ -764,20 +878,31 @@ impl Voice {
         // mark's period, so it's scheduled by that (not by the current period, which may be
         // shorter): otherwise a grain could begin in the past and be cut off, a click.
         loop {
-            let Some(m) = a.nearest_mark(self.next) else {
+            let Some(mut m) = a.nearest_mark(self.next) else {
                 if self.next - a.period as f64 / formant > uf + 1.0 {
                     break;
                 }
                 self.next += a.period as f64;
                 continue;
             };
+            // Shifted notes leave the output up to half a cycle off the input. In a consonant or a
+            // pause there is no cycle to keep to, so the grain is cut from the very moment being
+            // output (given the look-ahead): the windows cross-fade from the shifted note to the
+            // dry signal and back
+            let voiced = a.voiced_at(m.pos as u64);
+            self.unvoiced = if voiced { 0 } else { self.unvoiced.saturating_add(1) };
+            let mut dry = !voiced && (self.unvoiced > PAUSE_GRAINS || a.noise.at(m.pos as u64));
+            dry &= self.next >= 0.0 && self.next + m.period as f64 + 2.0 <= a.t as f64 - 1.0;
+            if dry {
+                m = Mark { pos: self.next, period: self.last_mark.map_or(m.period, |l| l.period) };
+            }
             let p = m.period as f64;
             // Grains follow each other a whole number of cycles apart in the input (the same
             // cycle again, the next, or one skipped), so each continues the one before. Where
             // the marks change their place in the cycle (placed again at an onset or a leap),
             // the grain is moved by the difference so it still continues the waveform rather
             // than overlapping it out of step for a moment (a comb-filtered blip)
-            if let Some(l) = self.last_mark.filter(|l| l.pos != m.pos) {
+            if let Some(l) = self.last_mark.filter(|l| !dry && l.pos != m.pos) {
                 let lp = l.period as f64;
                 let gap = m.pos - l.pos;
                 let off = gap - (gap / lp).round() * lp;
@@ -844,8 +969,8 @@ impl Voice {
             }
             self.written = self.written.max(end);
             #[cfg(feature = "lab")]
-            lab::record(lab::Grain { at: self.next, mark: m.pos, period: m.period, spacing: if a.voiced_at(m.pos as u64) { spacing(p) } else { p }, voiced: a.voiced_at(m.pos as u64), guide: a.period });
-            self.next += if a.voiced_at(m.pos as u64) { spacing(p) } else { p };
+            lab::record(lab::Grain { at: self.next, mark: m.pos, period: m.period, spacing: if voiced { spacing(p) } else { p }, voiced, guide: a.period });
+            self.next += if voiced { spacing(p) } else { p };
         }
         let i = u as usize & self.mask;
         let out = self.acc[i];
@@ -1338,5 +1463,70 @@ mod tests {
         assert!(!a.voiced_at(300));
         assert!(a.voiced_at(500));
         assert!(!a.voiced_at(900));
+    }
+
+    /// A sung tone that turns into bright noise at `from` seconds, while the detector goes on
+    /// reporting the note. Returns the input and the output, aligned.
+    fn note_then_consonant(latency: usize, from: f32) -> (Vec<f32>, Vec<f32>) {
+        let mut a = Analysis::with_latency(SR, 600.0, latency, 0.6);
+        let mut v = Voice::new(&a);
+        let mut seed = 3u32;
+        let mut last = 0.0;
+        let x: Vec<f32> = (0..(SR * (from + 0.3)) as usize)
+            .map(|n| {
+                let t = n as f32 / SR;
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let white = seed as f32 / u32::MAX as f32 - 0.5;
+                let hiss = 0.3 * (white - last);
+                last = white;
+                if t < from { voice_tone(200.0, t) } else { hiss }
+            })
+            .collect();
+        let mut y: Vec<f32> = x
+            .iter()
+            .chain(std::iter::repeat_n(&0.0, latency))
+            .map(|s| {
+                if a.time().is_multiple_of(144) {
+                    a.set_period(Some(SR / 200.0));
+                }
+                a.push(*s);
+                v.process(&a, 1.19, 1.0)
+            })
+            .collect();
+        y.drain(..latency);
+        (x, y)
+    }
+
+    #[test]
+    fn a_consonant_passes_dry_whatever_the_detector_says() {
+        let latency = latency_with(600.0, 0.6);
+        let (x, y) = note_then_consonant(latency, 0.5);
+        let from = (0.515 * SR) as usize;
+        let to = (0.75 * SR) as usize;
+        let (mut e, mut all) = (0.0, 0.0);
+        for i in from..to {
+            e += (x[i] - y[i]).powi(2);
+            all += x[i] * x[i];
+        }
+        // Lined up with the input to the sample, though the note before it was shifted
+        assert!(e < 0.001 * all, "{:.1} dB", 10.0 * (e / all).log10());
+    }
+
+    #[test]
+    fn noise_is_heard_within_milliseconds_without_look_ahead() {
+        let mut a = Analysis::with_latency(SR, 600.0, 0, 0.6);
+        let (x, _) = note_then_consonant(0, 0.5);
+        let mut heard = None;
+        for (n, s) in x.iter().enumerate() {
+            if n % 144 == 0 {
+                a.set_period(Some(SR / 200.0));
+            }
+            a.push(*s);
+            if a.noise.latest() && heard.is_none() {
+                heard = Some(n as f32 / SR - 0.5);
+            }
+        }
+        let heard = heard.expect("noise heard");
+        assert!((0.0..0.01).contains(&heard), "{heard}");
     }
 }
