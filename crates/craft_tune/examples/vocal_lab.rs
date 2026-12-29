@@ -419,6 +419,8 @@ fn bleed_report(x: &[f32], sr: f32, source: &str) {
     };
     let gain = rms(x) / rms(&band).max(1e-9);
     let clean = tracked(x, sr);
+    let alone = tracked(&band.iter().map(|v| v * gain * 0.25).collect::<Vec<_>>(), sr);
+    println!("  band alone (-12 dB): tuned {:>4.1} % of the time", 100.0 * alone.iter().flatten().count() as f32 / alone.len().max(1) as f32);
     for db in [-18.0f32, -12.0, -6.0] {
         let g = gain * 10f32.powf(db / 20.0);
         let mix: Vec<f32> = x.iter().enumerate().map(|(i, v)| v + g * band[i % band.len()]).collect();

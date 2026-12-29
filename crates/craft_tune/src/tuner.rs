@@ -554,6 +554,9 @@ impl Tuner {
             // How far back the reading describes (see `Yin::age`)
             let age = self.yins[r].age() as u64;
             self.tracker.push_detection(raw, d.clarity, self.t.saturating_sub(age));
+            // The next reading has to be cleaner to leave this note, so bleed can't take it over
+            let following = self.tracker.latest().pitch().map(|m| midi_to_hz(m, a4));
+            self.yins[r].follow(following);
             let period = self.tracker.shifter_pitch().map(|m| sr / midi_to_hz(m, a4));
             let slot = self.slot;
             for ch in 0..n {

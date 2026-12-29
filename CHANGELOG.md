@@ -21,6 +21,9 @@ reconstructed from the tagged history and GitHub Releases.
   Chorale, Tandem and SoundSculptor): consonants such as "s" and "t" are recognized within a few
   milliseconds and left untuned, most noticeably in the live and low-latency modes. In high-quality
   modes, consonants and pauses now cross-fade to the original sound, lined up in time.
+- B-Pitch, B-Pitch RT, VocalPitch RT and VocalPitch Pro: a held note is less easily pulled off
+  pitch by instruments heard behind the voice, so live recordings with stage bleed tune more
+  smoothly. Studio recordings sound the same or slightly cleaner. Latency is unchanged.
 - EraVerb: reverb tails in the 1970s color stay clean as they fade, and fade further before they
   end, instead of turning noisy. Loud sounds keep their grain, and the Grit modes and Cloister are unchanged.
 - B-Double: detuned and octave-down voices no longer roughen on certain notes (for example

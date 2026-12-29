@@ -30,8 +30,13 @@ const OCTAVE_CLEAN: f32 = 0.06;
 const OCTAVE_DEEPER: f32 = 0.5;
 /// A frame this periodic (the normalized difference's dip under this) gives a `candidate`.
 const CANDIDATE_DIP: f32 = 0.45;
+/// How much cleaner a reading must be, per period's distance from the followed one, to be
+/// believed (see `Yin::follow`): an octave down must dip twice as deep.
+const FOLLOW_PULL: f32 = 1.0;
 
 pub struct Yin {
+    /// The lag of the pitch being followed (see `follow`).
+    near: Option<f32>,
     sr: f32,
     window: usize,
     hop: usize,
@@ -78,6 +83,7 @@ impl Yin {
         let scratch_f = fft.make_scratch_vec();
         let scratch_i = ifft.make_scratch_vec();
         Self {
+            near: None,
             sr: sample_rate,
             window,
             hop,
@@ -133,6 +139,7 @@ impl Yin {
     }
 
     pub fn reset(&mut self) {
+        self.near = None;
         self.ring.fill(0.0);
         self.pos = 0;
         self.since_hop = 0;
@@ -197,20 +204,36 @@ impl Yin {
             running += d;
             self.diff[tau] = if running > 0.0 { d * tau as f32 / running } else { 1.0 };
         }
-        let Some(tau) = self.first_dip(min_lag, max_lag, self.threshold) else {
+        let Some(tau) = self.best_dip(min_lag, max_lag, self.threshold) else {
             let min = (min_lag..=max_lag).map(|t| self.diff[t]).fold(1.0f32, f32::min);
-            let candidate = self.first_dip(min_lag, max_lag, CANDIDATE_DIP.max(self.threshold)).map(|t| self.sr / self.refine(t, max_lag));
+            let candidate = self.best_dip(min_lag, max_lag, CANDIDATE_DIP.max(self.threshold)).map(|t| self.sr / self.refine(t, max_lag));
             return Detection { freq: None, clarity: (1.0 - min).clamp(0.0, 1.0), level_db, candidate };
         };
         let tau = self.octave_down(tau, max_lag);
         Detection { freq: Some(self.sr / self.refine(tau, max_lag)), clarity: (1.0 - self.diff[tau]).clamp(0.0, 1.0), level_db, candidate: None }
     }
 
-    /// The first dip of the normalized difference under elow, at its local minimum.
-    fn first_dip(&self, min_lag: usize, max_lag: usize, below: f32) -> Option<usize> {
+    /// The pitch being followed (Hz), or None between notes. While there is one, a reading must
+    /// be cleaner the further it lies from it: what sounds behind a voice (a band on a stage
+    /// microphone) or a strong harmonic then can't take over a held note, while a clearly sung
+    /// new note is still read at once. Without calls to this, every pitch is equal.
+    pub fn follow(&mut self, freq: Option<f32>) {
+        self.near = freq.filter(|f| *f > 0.0).map(|f| self.sr / f);
+    }
+
+    /// The first dip under `below`, or under less of it away from the followed pitch.
+    fn best_dip(&self, min_lag: usize, max_lag: usize, below: f32) -> Option<usize> {
+        match self.near {
+            Some(p) => self.first_dip(min_lag, max_lag, |tau| below / (1.0 + FOLLOW_PULL * ((tau as f32 - p) / p).abs().min(1.0))),
+            None => self.first_dip(min_lag, max_lag, |_| below),
+        }
+    }
+
+    /// The first dip of the normalized difference under `below`, at its local minimum.
+    fn first_dip(&self, min_lag: usize, max_lag: usize, below: impl Fn(usize) -> f32) -> Option<usize> {
         let mut tau = min_lag;
         while tau <= max_lag {
-            if self.diff[tau] < below {
+            if self.diff[tau] < below(tau) {
                 while tau < max_lag && self.diff[tau + 1] < self.diff[tau] {
                     tau += 1;
                 }
@@ -276,6 +299,35 @@ mod tests {
             let got = d.freq.expect("voiced");
             assert!((got / f - 1.0).abs() < 0.003, "{f}: {got}");
             assert!(d.clarity > 0.8);
+        }
+    }
+
+    /// Follows `following` while reading a tone at `f` whose third harmonic is `third` strong.
+    fn read_following(f: f32, third: f32, following: Option<f32>) -> Option<f32> {
+        let sr = 48_000.0;
+        let mut y = Yin::new(sr, 50.0, 1500.0);
+        y.follow(following);
+        for i in 0..(sr as usize / 4) {
+            let p = std::f32::consts::TAU * f * i as f32 / sr;
+            y.push(0.2 * (0.3 * p.sin() + third * (3.0 * p).sin()));
+        }
+        y.last().freq
+    }
+
+    #[test]
+    fn a_followed_note_isnt_taken_over_by_a_less_clean_reading() {
+        // A harmonic strong enough to be read as the pitch on its own
+        let alone = read_following(150.0, 1.0, None).unwrap();
+        assert!((alone / 450.0 - 1.0).abs() < 0.02, "{alone}");
+        let held = read_following(150.0, 1.0, Some(150.0)).unwrap();
+        assert!((held / 150.0 - 1.0).abs() < 0.01, "{held}");
+    }
+
+    #[test]
+    fn a_clean_new_note_is_read_whatever_was_followed() {
+        for (from, to) in [(110.0f32, 440.0f32), (440.0, 110.0), (220.0, 247.0)] {
+            let got = read_following(to, 0.05, Some(from)).expect("voiced");
+            assert!((got / to - 1.0).abs() < 0.01, "{from} to {to}: {got}");
         }
     }
 
