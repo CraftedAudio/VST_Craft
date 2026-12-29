@@ -1,6 +1,5 @@
 use dragtime::DragTime;
-use nice_plug::prelude::*;
 
-fn main() {
-    nice_export_standalone::<DragTime>();
+fn main() -> std::process::ExitCode {
+    craft_host::run::<DragTime>()
 }

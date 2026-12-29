@@ -1,6 +1,5 @@
-use nice_plug::prelude::*;
 use vocalpitch_rt::VocalPitchRT;
 
-fn main() {
-    nice_export_standalone::<VocalPitchRT>();
+fn main() -> std::process::ExitCode {
+    craft_host::run::<VocalPitchRT>()
 }

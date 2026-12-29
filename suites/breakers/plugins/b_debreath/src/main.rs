@@ -1,6 +1,5 @@
-use nice_plug::prelude::*;
 use b_debreath::BDeBreath;
 
-fn main() {
-    nice_export_standalone::<BDeBreath>();
+fn main() -> std::process::ExitCode {
+    craft_host::run::<BDeBreath>()
 }

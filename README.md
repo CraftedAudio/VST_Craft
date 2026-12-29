@@ -188,6 +188,16 @@ cargo test --workspace
 cargo run -p contour_eq --features standalone --release -- --backend dummy
 ```
 
+The standalone also has an offline measurement mode that needs no audio device or editor:
+
+```powershell
+cargo run -p contour_eq --features standalone --release -- measure --signal impulse --output out.wav --report report.json
+```
+
+`params` lists the layouts and parameter IDs, `measure` runs a generated signal or a WAV through
+the plugin and reports levels, latency, CPU time and optional traces, and `analyze` measures and
+compares WAV files. The options and report fields are in [crates/craft_host/README.md](crates/craft_host/README.md).
+
 Copy the resulting `.vst3` folders to `C:\Program Files\Common Files\VST3\` and the `.clap` files to `C:\Program Files\Common Files\CLAP\`. (Released versions are easier to get with the [installer](#installing).)
 
 ### macOS
@@ -207,6 +217,8 @@ Releases are built on GitHub. First set the new version under `[workspace.packag
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the workspace is layered, how a plugin runs, and what
   each tool owns.
 - [CHANGELOG.md](CHANGELOG.md): user-visible changes by release.
+- [crates/craft_host/README.md](crates/craft_host/README.md): the offline measurement host built
+  into every standalone (`measure`, `analyze`, `params`).
 - [CLEAN-ROOM.md](CLEAN-ROOM.md) and [ATTRIBUTION.md](ATTRIBUTION.md): provenance, assets and
   licensing requirements.
 

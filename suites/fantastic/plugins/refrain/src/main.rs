@@ -1,6 +1,5 @@
-use nice_plug::prelude::*;
 use refrain::Refrain;
 
-fn main() {
-    nice_export_standalone::<Refrain>();
+fn main() -> std::process::ExitCode {
+    craft_host::run::<Refrain>()
 }

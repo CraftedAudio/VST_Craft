@@ -1,6 +1,5 @@
-use nice_plug::prelude::*;
 use b_bender::BBender;
 
-fn main() {
-    nice_export_standalone::<BBender>();
+fn main() -> std::process::ExitCode {
+    craft_host::run::<BBender>()
 }

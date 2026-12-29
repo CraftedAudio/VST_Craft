@@ -1,0 +1,19 @@
+[package]
+name = "craft_host"
+description = "Offline measurement host for VST Craft standalone plugins"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+nice-plug = { workspace = true }
+craft_dsp = { workspace = true }
+hound = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+realfft = { workspace = true }
+
+[features]
+standalone = ["nice-plug/standalone"]

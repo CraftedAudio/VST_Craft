@@ -1,6 +1,5 @@
-use nice_plug::prelude::*;
 use latch::Latch;
 
-fn main() {
-    nice_export_standalone::<Latch>();
+fn main() -> std::process::ExitCode {
+    craft_host::run::<Latch>()
 }

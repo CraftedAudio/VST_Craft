@@ -20,6 +20,8 @@ clean-room standard and takes precedence for provenance, assets and naming.
   - `craft_mod`: modulation sources, engine, patches, presets and its editor.
   - `craft_tune`: tuning, pitch and timing detection, correction, choir, doubler and related
     editing models.
+  - `craft_host`: the offline measurement host shared by every standalone (`measure`, `analyze`
+    and `params`); it drives the plugin without an editor or audio device. See its README.
 - `suites/<suite>/`: `suite.toml` (name, kit, CLAP/VST3 prefixes, description),
   `crates/<suite>_kit` and optional `<suite>_dsp` crates, `template/`, `plugins/<crate>/`, and
   the suite README.
@@ -103,7 +105,9 @@ When asked for a new plugin (usually "build <Name> for <suite> from <manual>"):
 
 Do all of these unless the maintainer says otherwise:
 
-1. Run `cargo test -p <crate>` and build the affected crate with no warnings.
+1. Run `cargo test -p <crate>` and build the affected crate with no warnings. For a quick DSP
+   check without a DAW, the standalone's offline mode is described in
+   `crates/craft_host/README.md`.
 2. Check the GUI in the debug standalone
    (`cargo run -p <crate> --features standalone -- --backend dummy`) and take screenshots.
 3. Bundle: `cargo xtask bundle-suite <suite> --release` (DAWs closed first).

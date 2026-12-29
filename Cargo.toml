@@ -42,6 +42,7 @@ png = "0.17"
 
 # Shared crates (every suite)
 craft_dsp = { path = "crates/craft_dsp" }
+craft_host = { path = "crates/craft_host" }
 craft_gui = { path = "crates/craft_gui" }
 craft_tune = { path = "crates/craft_tune" }
 craft_mod = { path = "crates/craft_mod" }

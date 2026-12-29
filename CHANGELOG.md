@@ -14,6 +14,11 @@ reconstructed from the tagged history and GitHub Releases.
   changelog.
 - README: replaced the duplicated directory tree with concise orientation bullets and links
   to the contributor documentation.
+- Offline measurement mode in every standalone: `measure`, `analyze` and `params` drive the
+  plugin headlessly without an audio device. `measure` can feed generated signals or a WAV,
+  set and trace parameters, write the processed audio, and report levels, true peak, loudness,
+  latency, CPU time and an impulse-response spectrum. Shared by every plugin through
+  `craft_host`.
 
 ### Changed
 

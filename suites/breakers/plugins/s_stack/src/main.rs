@@ -1,6 +1,5 @@
-use nice_plug::prelude::*;
 use s_stack::SStack;
 
-fn main() {
-    nice_export_standalone::<SStack>();
+fn main() -> std::process::ExitCode {
+    craft_host::run::<SStack>()
 }

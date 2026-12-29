@@ -1,6 +1,5 @@
-use nice_plug::prelude::*;
 use s_effects::SEffects;
 
-fn main() {
-    nice_export_standalone::<SEffects>();
+fn main() -> std::process::ExitCode {
+    craft_host::run::<SEffects>()
 }
