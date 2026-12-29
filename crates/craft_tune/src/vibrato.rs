@@ -68,10 +68,17 @@ pub struct VibratoAnalyzer {
     depth: f32,
     /// The previous step's pitch.
     last: f32,
+    /// Where the pitch has stayed (within [`STEADY_SEMIS`]) and for how long.
+    steady_at: f32,
+    steady_s: f32,
 }
 
 /// A pitch change this large within one step is a leap to a new note (semitones).
 const LEAP_SEMIS: f32 = 1.0;
+/// Away from the center and still (within `STEADY_SEMIS`) this long, the pitch is on a new note
+/// (seconds): longer than a wide vibrato stays at the end of its swing.
+const STEADY_S: f32 = 0.04;
+const STEADY_SEMIS: f32 = 0.15;
 
 impl Default for VibratoAnalyzer {
     fn default() -> Self {
@@ -81,7 +88,7 @@ impl Default for VibratoAnalyzer {
 
 impl VibratoAnalyzer {
     pub fn new() -> Self {
-        Self { threshold: Threshold::Wide, voiced: false, stage: 0.0, center: 0.0, chasing: false, away_s: 0.0, weight: 0.0, depth: 0.0, last: 0.0 }
+        Self { threshold: Threshold::Wide, voiced: false, stage: 0.0, center: 0.0, chasing: false, away_s: 0.0, weight: 0.0, depth: 0.0, last: 0.0, steady_at: 0.0, steady_s: 0.0 }
     }
 
     pub fn set_threshold(&mut self, t: Threshold) {
@@ -121,13 +128,20 @@ impl VibratoAnalyzer {
             self.weight = 0.0;
         }
         self.last = p;
+        if (p - self.steady_at).abs() < STEADY_SEMIS {
+            self.steady_s += dt;
+        } else {
+            self.steady_at = p;
+            self.steady_s = 0.0;
+        }
         let d = (p - self.center).abs();
         let was_chasing = self.chasing;
         if d > lim.far {
             self.chasing = true;
         } else if d > lim.near {
             self.away_s += dt;
-            self.chasing |= self.away_s >= lim.wait_s;
+            // A new note sits still; a vibrato only pauses at the top of its swing
+            self.chasing |= self.away_s >= lim.wait_s || (self.steady_s >= STEADY_S && self.away_s >= STEADY_S);
         } else {
             self.away_s = 0.0;
         }

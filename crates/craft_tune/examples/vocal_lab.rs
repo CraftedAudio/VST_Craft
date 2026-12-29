@@ -23,6 +23,9 @@
 //! - noise grains shifted in all, and, the opposite mistake, clearly periodic grains left alone;
 //! - how far the output there is from the delayed input (dB; only High can line up with it).
 //!
+//! `hard` also gives the drops without the tuner's own steps from note to note (they look rough
+//! but are what was asked for), and counts notes under 60 ms.
+//!
 //! `LAB_BLEED=synth` (drums, bass and guitar made here) or `LAB_BLEED=<wav>` mixes a band into
 //! the take at -18, -12 and -6 dB against the voice and reports how the tracked pitch differs
 //! from the clean take's. `LAB_SECONDS` limits the length of each take.
@@ -395,6 +398,38 @@ fn synth_band(n: usize, sr: f32) -> Vec<f32> {
         .collect()
 }
 
+/// Counts the tuner's notes under 60 ms: a blip to a note on the way to another (or back to the
+/// same one), which hard tuning makes audible.
+fn short_notes(notes: &[Option<i32>], hop_s: f32) {
+    let (mut all, mut back, mut passing) = (0, 0, 0);
+    let mut runs: Vec<(Option<i32>, usize, usize)> = Vec::new();
+    for (i, n) in notes.iter().enumerate() {
+        match runs.last_mut() {
+            Some(r) if r.0 == *n => r.2 += 1,
+            _ => runs.push((*n, i, 1)),
+        }
+    }
+    let mut at = Vec::new();
+    for w in runs.windows(3) {
+        let (Some(a), Some(b), Some(c)) = (w[0].0, w[1].0, w[2].0) else { continue };
+        if (w[1].2 as f32 * hop_s) < 0.06 {
+            if a == c {
+                back += 1
+            } else {
+                passing += 1
+            }
+            at.push(format!("{:.2}:{a}>{b}>{c}/{:.0}", w[1].1 as f32 * hop_s, w[1].2 as f32 * hop_s * 1000.0));
+        }
+    }
+    all += runs.iter().filter(|r| r.0.is_some()).count();
+    println!("  short notes: {} of {all} (there and back {back}, passing {passing})", back + passing);
+    if std::env::var("LAB_DIP_TIMES").is_ok() {
+        println!("SHORT {}", at.join(" "));
+        let long: Vec<String> = runs.iter().filter(|r| r.0.is_some() && r.2 as f32 * hop_s >= 0.08).map(|r| format!("{:.3}:{}:{:.0}", r.1 as f32 * hop_s, r.0.unwrap(), r.2 as f32 * hop_s * 1000.0)).collect();
+        println!("LONG {}", long.join(" "));
+    }
+}
+
 /// The pitch the tuner follows, per hop.
 fn tracked(x: &[f32], sr: f32) -> Vec<Option<f32>> {
     let mut t = Tuner::new(sr, 1);
@@ -556,6 +591,7 @@ fn run(x: &[f32], sr: f32, mode: &str, latency: LatencyMode, inp: &[Option<Frame
     let lat = Tuner::latency_for(&s, sr); // latency() still reports the old slot until the switch fade ends
     let curve = if mode == "graph" { pitch_curve(inp, x.len(), sr) } else { Vec::new() };
     let mut y = Vec::with_capacity(x.len() + lat);
+    let (mut asked, mut notes, mut hops) = (Vec::new(), Vec::new(), 0);
     for i in 0..x.len() + lat {
         match mode {
             "identity" => t.set_external(Some(External { change: 0.0, formant: 0.0 })),
@@ -570,6 +606,17 @@ fn run(x: &[f32], sr: f32, mode: &str, latency: LatencyMode, inp: &[Option<Frame
         let mut s = [x.get(i).copied().unwrap_or(0.0)];
         t.process(&mut s);
         y.push(s[0]);
+        if mode == "hard" && t.hops() != hops {
+            hops = t.hops();
+            if i >= lat {
+                asked.push(t.meters().output.unwrap_or(f32::NAN));
+                notes.push(t.meters().target);
+            }
+        }
+    }
+    if mode == "hard" {
+        short_notes(&notes, craft_tune::tuner::HOP_S);
+        *INTENDED.lock().unwrap() = Some((asked, 0, (craft_tune::tuner::HOP_S * sr).round() as i64));
     }
     (y, lat)
 }
@@ -687,7 +734,7 @@ fn main() {
             let aligned = &y[lat..];
             let out = analyze(aligned, sr);
             let mut r = compare(&inp, &out);
-            if mode == "bpitch" {
+            if mode == "bpitch" || mode == "hard" {
                 // Leave out frames where the intended output itself jumps (a deliberate step)
                 if let Some((curve, start, hop)) = INTENDED.lock().unwrap().take() {
                     let frame = (FRAME_S * sr) as i64;
@@ -702,6 +749,10 @@ fn main() {
                     let r2 = compare(&inp, &kept);
                     println!("  {mode:<8} without deliberate steps ({skipped} frames out): drops {} ({:.1} %), at transitions {} of {} ({:.1} %)", r2.drops, 100.0 * r2.drops as f32 / r2.pitched.max(1) as f32, r2.drops_trans, r2.trans, 100.0 * r2.drops_trans as f32 / r2.trans.max(1) as f32);
                     r.worst = r2.worst;
+                    if std::env::var("LAB_DIP_TIMES").is_ok() {
+                        let at: Vec<String> = (0..inp.len().min(kept.len())).filter(|&k| matches!((&inp[k], &kept[k]), (Some(a), Some(b)) if a.clarity >= PITCHED && a.clarity - b.clarity > DROP)).map(|k| format!("{:.2}", k as f32 * HOP_S)).collect();
+                        println!("DIPS {}", at.join(" "));
+                    }
                 }
             }
             print!(

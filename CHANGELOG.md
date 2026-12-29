@@ -24,6 +24,11 @@ reconstructed from the tagged history and GitHub Releases.
 - B-Pitch, B-Pitch RT, VocalPitch RT and VocalPitch Pro: a held note is less easily pulled off
   pitch by instruments heard behind the voice, so live recordings with stage bleed tune more
   smoothly. Studio recordings sound the same or slightly cleaner. Latency is unchanged.
+- VocalPitch RT and VocalPitch Pro (Auto mode): with fast tuning, sliding quickly to another note
+  steps straight to it instead of blipping through the notes between. The Classic
+  algorithm is unchanged there.
+- B-Pitch RT, VocalPitch RT and VocalPitch Pro: short notes a semitone apart, as in a quick run,
+  are followed sooner instead of sometimes being taken for vibrato and skipped.
 - EraVerb: reverb tails in the 1970s color stay clean as they fade, and fade further before they
   end, instead of turning noisy. Loud sounds keep their grain, and the Grit modes and Cloister are unchanged.
 - B-Double: detuned and octave-down voices no longer roughen on certain notes (for example

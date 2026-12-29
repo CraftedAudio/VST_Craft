@@ -15,6 +15,11 @@
 //!   pitch, so even the fastest correction leaves the vibrato in place, and **Cut/Boost** scales
 //!   the vibrato part.
 //!
+//! A voice sliding to another note crosses the notes between. Modern doesn't stop on those: while
+//! the pitch moves fast enough to be past a note within [`PASSING_S`], the old one is held (for
+//! up to [`PASSING_MAX_S`]), so hard tuning steps to the note being sung instead of climbing a
+//! quick staircase. There's no look-ahead in this, so it works at every latency.
+//!
 //! The Classic algorithm measures the error from the moving pitch (vibrato and all, unless
 //! Preserve is on) with a quicker target change and no Expression zone: the older, harder
 //! character.
@@ -71,6 +76,15 @@ const GAP_S: f32 = 0.15;
 /// The Expression zone at 0 % would be a full semitone either side; it fades out over this
 /// (cents) beyond its edge.
 const ZONE_FADE_CENTS: f32 = 25.0;
+/// A note the pitch will have left again this soon, at the speed it's moving, is only being
+/// passed (seconds).
+const PASSING_S: f32 = 0.02;
+/// The old note is held no longer than this for notes being passed (seconds), and only while the
+/// voice is this near it (semitones), so a long slide is still followed.
+const PASSING_MAX_S: f32 = 0.03;
+const PASSING_SEMIS: f32 = 3.0;
+/// Smoothing of the pitch's speed (seconds).
+const SPEED_SMOOTH_S: f32 = 0.004;
 /// Below this Retune Speed, without vibrato to keep, the output is set to the exact pitch
 /// rather than scaled from the voice's own cycles.
 const EXACT_BELOW_S: f32 = 0.008;
@@ -99,6 +113,11 @@ pub struct Corrector {
     correction: f32,
     note_s: f32,
     gap_s: f32,
+    /// The last pitch and how fast it moves (semitones per second).
+    last_pitch: f32,
+    speed: f32,
+    /// How long the old note has been held while passing others.
+    passing_s: f32,
 }
 
 impl Default for Corrector {
@@ -109,7 +128,7 @@ impl Default for Corrector {
 
 impl Corrector {
     pub fn new() -> Self {
-        Self { target: None, pending: None, correction: 0.0, note_s: 0.0, gap_s: 1e3 }
+        Self { target: None, pending: None, correction: 0.0, note_s: 0.0, gap_s: 1e3, last_pitch: 0.0, speed: 0.0, passing_s: 0.0 }
     }
 
     pub fn reset(&mut self) {
@@ -135,6 +154,8 @@ impl Corrector {
         // 20 ms or so of a new note to the old one)
         let resumed = !starting && self.gap_s > 0.0;
         self.gap_s = 0.0;
+        self.speed = if starting || resumed { 0.0 } else { self.speed + ((p - self.last_pitch) / dt - self.speed) * (dt / (dt + SPEED_SMOOTH_S)) };
+        self.last_pitch = p;
 
         // The error is measured from the center when the vibrato is kept; the note is chosen by
         // the center in Modern (vibrato crossing the midpoint doesn't change it) and by the
@@ -151,7 +172,18 @@ impl Corrector {
             Chooser::Pitch => p,
         };
         let mut note_on = starting;
-        match targets.nearest(chooser) {
+        let mut nearest = targets.nearest(chooser);
+        let mut passing = false;
+        if let (false, false, Some((n, _)), Some((t, _))) = (classic, starting, nearest, self.target) {
+            let state = targets.states[t as usize];
+            let soon = targets.nearest(p + self.speed * PASSING_S).map(|(m, _)| m);
+            passing = n != t && soon != Some(n) && state != NoteState::Removed && (p - t as f32).abs() < PASSING_SEMIS && self.passing_s + 0.5 * dt < PASSING_MAX_S;
+            if passing {
+                nearest = Some((t, state));
+            }
+        }
+        self.passing_s = if passing { self.passing_s + dt } else { 0.0 };
+        match nearest {
             None => {
                 self.target = None;
                 self.pending = None;
@@ -212,7 +244,7 @@ impl Corrector {
         let speed = s.retune_s + s.humanize * HUMANIZE_MAX_S * sustain;
         // Mid-change (a new note pending, or the voice moving between notes) the error means
         // nothing yet: a gentle correction holds rather than pulling back toward the old note
-        let moving = self.pending.is_some() || vib.chasing;
+        let moving = self.pending.is_some() || passing || vib.chasing;
         if speed <= 1e-4 {
             self.correction = goal;
         } else if moving && speed >= EXACT_BELOW_S {
@@ -258,6 +290,50 @@ mod tests {
         let s = CorrectSettings { retune_s: 0.0, preserve_vibrato: false, ..Default::default() };
         let out = run(|_| 57.3, &s, &chromatic(), 0.5);
         assert!(out[10..].iter().all(|c| (c.output - 57.0).abs() < 1e-4 && c.exact && c.target == Some(57)));
+    }
+
+    /// The notes hard tuning steps through, with how long each is held (seconds).
+    fn steps(f: impl Fn(f32) -> f32, seconds: f32) -> Vec<(i32, f32)> {
+        let s = CorrectSettings { retune_s: 0.0, preserve_vibrato: false, ..Default::default() };
+        let mut out: Vec<(i32, f32)> = Vec::new();
+        for n in run(f, &s, &chromatic(), seconds).iter().filter_map(|c| c.target) {
+            match out.last_mut() {
+                Some(l) if l.0 == n => l.1 += DT,
+                _ => out.push((n, DT)),
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn a_quick_slide_skips_the_notes_between() {
+        // Down a tone and up a minor third, in 50 ms each
+        for to in [60.0f32, 65.0] {
+            let got = steps(|t| 62.0 + (to - 62.0) * ((t - 0.3) / 0.05).clamp(0.0, 1.0), 0.8);
+            let notes: Vec<i32> = got.iter().map(|g| g.0).collect();
+            assert_eq!(notes, [62, to as i32], "{got:?}");
+            // and arrives with the voice, not after it (halfway through the slide is 0.325 s)
+            assert!((0.3..0.36).contains(&got[0].1), "{got:?}");
+        }
+    }
+
+    #[test]
+    fn short_sung_notes_are_all_kept() {
+        // A chromatic run, 80 ms a note with 20 ms between them
+        let got = steps(|t| 60.0 + (t / 0.1).floor() + ((t % 0.1 - 0.08) / 0.02).clamp(0.0, 1.0), 0.8);
+        let notes: Vec<i32> = got.iter().map(|g| g.0).collect();
+        assert_eq!(notes[..8.min(notes.len())], [60, 61, 62, 63, 64, 65, 66, 67], "{got:?}");
+        // (a new note takes up to 40 ms to tell from a vibrato swing, so they aren't all even)
+        assert!(got[..8].iter().all(|g| g.1 > 0.045), "{got:?}");
+    }
+
+    #[test]
+    fn a_long_slide_is_still_followed() {
+        // An octave in 300 ms: never held more than a few semitones behind
+        let s = CorrectSettings { retune_s: 0.0, preserve_vibrato: false, ..Default::default() };
+        let out = run(|t| 55.0 + 12.0 * ((t - 0.2) / 0.3).clamp(0.0, 1.0), &s, &chromatic(), 0.8);
+        let worst = out.iter().map(|c| c.change.abs()).fold(0.0f32, f32::max);
+        assert!(worst < PASSING_SEMIS + 0.3, "{worst}");
     }
 
     #[test]

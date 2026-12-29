@@ -114,7 +114,7 @@ MANUAL = {
                 ("img", {"image": "vocalpitch_rt_hero.png", "crop": RIGHT, "max_height": 3.6}),
                 ("h", "Retune Speed"),
                 ("p", [
-                    "Retune Speed (0 to 400 ms) is how quickly a voice that's off its note is pulled onto it. At **0 ms** the correction is instant: notes step from one to the next and every wobble is flattened, which is the hard-tuned effect. Longer times let more of the performance through: scoops into notes, vibrato and other expressive movement. For natural-sounding correction, start between **50 and 100 ms**.",
+                    "Retune Speed (0 to 400 ms) is how quickly a voice that's off its note is pulled onto it. At **0 ms** the correction is instant: notes step from one to the next and every wobble is flattened, which is the hard-tuned effect. Notes only brushed on a quick slide are skipped. Longer times let more of the performance through: scoops into notes, vibrato and other expressive movement. For natural-sounding correction, start between **50 and 100 ms**.",
                     "Only the error is slowed, never the interval between notes. When the singer moves to the next note, the output moves with them; Retune Speed decides how quickly whatever is still out of tune gets corrected.",
                 ]),
                 ("h", "Humanize"),
