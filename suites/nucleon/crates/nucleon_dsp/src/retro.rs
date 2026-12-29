@@ -210,7 +210,8 @@ impl RetroCompressor {
             let mut meter = CompMeter { input_db: -150.0, reduction_db: 0.0 };
             for i in 0..n {
                 let x = [a[i], if chans == 2 { b[i] } else { 0.0 }];
-                // Feedback: the detector hears the previous output through its filter
+                // Feedback: the detector hears the previous output through its filter (before the
+                // auto gain, which would otherwise drive the compressor harder and cancel itself)
                 let mut d = 0.0f32;
                 for c in 0..chans {
                     let v = self.det_sos.process(&mut st.det[c], st.last[c] as f64) as f32;
@@ -240,7 +241,8 @@ impl RetroCompressor {
                     st.slow += (st.gr - st.slow) * c_slow;
                 }
                 let gr = st.gr.max(st.slow * prog);
-                let g = db_to_gain(-gr) * gain * db_to_gain(st.makeup);
+                let applied = db_to_gain(st.makeup);
+                let g = db_to_gain(-gr) * gain * applied;
                 let mut y = [0.0f32; 2];
                 for c in 0..chans {
                     let v = x[c] * g;
@@ -248,7 +250,7 @@ impl RetroCompressor {
                 }
                 if p.auto_gain && active {
                     let pin = x[0] * x[0] + x[1] * x[1];
-                    let pout = (y[0] * y[0] + y[1] * y[1]) / db_to_gain(st.makeup).powi(2);
+                    let pout = (y[0] * y[0] + y[1] * y[1]) / (applied * applied);
                     st.in_pow += (pin - st.in_pow) * c_auto;
                     st.out_pow += (pout - st.out_pow) * c_auto;
                     if st.in_pow > 1e-9 {
@@ -258,7 +260,8 @@ impl RetroCompressor {
                 } else {
                     st.makeup = 0.0;
                 }
-                st.last = [y[0], if chans == 2 { y[1] } else { y[0] }];
+                let before_makeup = applied.recip();
+                st.last = [y[0] * before_makeup, if chans == 2 { y[1] * before_makeup } else { y[0] * before_makeup }];
                 meter.input_db = meter.input_db.max(gain_to_db(x[0].abs().max(x[1].abs())));
                 meter.reduction_db = meter.reduction_db.max(gr);
                 a[i] = y[0];
@@ -771,6 +774,31 @@ mod tests {
         c.reset();
         let quiet = tone_db(|l, r| c.process(l, r), 1000.0, 0.01, 0);
         assert!(quiet.abs() < 0.3, "{quiet}");
+    }
+
+    #[test]
+    fn auto_gain_keeps_the_level_at_any_ratio() {
+        for character in [CompCharacter::Sharp, CompCharacter::Balanced, CompCharacter::Smooth] {
+            for (threshold, ratio) in [(-16.0, 2.0), (-26.0, 8.0), (-20.0, 20.0)] {
+                let mut c = RetroCompressor::new(SR);
+                let mut s = RetroCompSettings::default();
+                s.lanes[0] = RetroCompLane { character, threshold, ratio, attack_ms: 10.0, release_ms: 100.0, auto_gain: true, ..Default::default() };
+                c.set(&s);
+                // A few seconds for the average to settle
+                for _ in 0..4 {
+                    tone_db(|l, r| c.process(l, r), 1000.0, 0.5, 0);
+                }
+                let g = tone_db(|l, r| c.process(l, r), 1000.0, 0.5, 0);
+                assert!(g.abs() < 1.5, "{character:?} {threshold} dB {ratio}:1 {g}");
+                // The makeup doesn't change how hard it compresses
+                let with = c.meters[0].reduction_db;
+                s.lanes[0].auto_gain = false;
+                c.set(&s);
+                tone_db(|l, r| c.process(l, r), 1000.0, 0.5, 0);
+                let without = c.meters[0].reduction_db;
+                assert!(with > 3.0 && (with - without).abs() < 1.0, "{character:?} {ratio}:1 {with} {without}");
+            }
+        }
     }
 
     #[test]
