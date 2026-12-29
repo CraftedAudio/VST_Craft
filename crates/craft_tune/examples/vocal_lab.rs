@@ -26,6 +26,9 @@
 //! `hard` also gives the drops without the tuner's own steps from note to note (they look rough
 //! but are what was asked for), and counts notes under 60 ms.
 //!
+//! Every mode also reports on breath (pitched frames whose treble is noise: its level, and whether
+//! it starts repeating or pulsing at the pitch) and on the level kept in five treble bands.
+//!
 //! `LAB_BLEED=synth` (drums, bass and guitar made here) or `LAB_BLEED=<wav>` mixes a band into
 //! the take at -18, -12 and -6 dB against the voice and reports how the tracked pitch differs
 //! from the clean take's. `LAB_SECONDS` limits the length of each take.
@@ -374,6 +377,99 @@ fn consonant_report(x: &[f32], y: &[f32], sr: f32, grains: &[craft_dsp::psola::l
     )
 }
 
+/// What happened to breath: frames where the voice is pitched but its treble (above 5 kHz) is
+/// noise. A shifter that lays the same noise down cycle after cycle makes it repeat and pulse at
+/// the pitch (a buzz); grains that don't line up make it quieter.
+fn breath_report(x: &[f32], y: &[f32], sr: f32, inp: &[Option<Frame>], out: &[Option<Frame>]) -> String {
+    let treble = |v: &[f32]| {
+        let mut f = [craft_dsp::filter::Svf::default(), craft_dsp::filter::Svf::default()];
+        for (f, q) in f.iter_mut().zip([0.541, 1.307]) {
+            f.set(5000.0, q, sr);
+        }
+        v.iter().map(|s| f.iter_mut().fold(*s, |s, f| f.highpass(s))).collect::<Vec<f32>>()
+    };
+    let (hx, hy) = (treble(x), treble(y));
+    let (len, hop) = ((FRAME_S * sr) as usize, (HOP_S * sr) as usize);
+    // Level, how well it repeats a cycle later, and how much it pulses at the pitch
+    let measure = |h: &[f32], i: usize, period: f32| {
+        let p = period.round() as usize;
+        let e: f32 = h[i..i + len].iter().map(|v| v * v).sum::<f32>() + 1e-12;
+        // (in 10 ms pieces, each at its own best lag: high harmonics of a moving pitch don't
+        // line up over a whole frame, and would pass for noise)
+        let piece = (0.01 * sr) as usize;
+        let rep = (0..3)
+            .map(|k| {
+                let a = i + k * piece;
+                (p - p / 25 - 1..=p + p / 25 + 1)
+                    .map(|q| {
+                        let (mut ab, mut aa, mut bb) = (0.0f32, 1e-12f32, 1e-12f32);
+                        for j in a..(a + piece).min(h.len() - q) {
+                            ab += h[j] * h[j + q];
+                            aa += h[j] * h[j];
+                            bb += h[j + q] * h[j + q];
+                        }
+                        ab / (aa * bb).sqrt()
+                    })
+                    .fold(0.0, f32::max)
+            })
+            .sum::<f32>()
+            / 3.0;
+        // (over a whole number of cycles)
+        let n = (len as f32 / period).floor() * period;
+        let (mut c, mut d, mut ew) = (0.0f32, 0.0f32, 1e-12f32);
+        for (j, v) in h[i..i + n as usize].iter().enumerate() {
+            let a = std::f32::consts::TAU * j as f32 / period;
+            c += v * v * a.cos();
+            d += v * v * a.sin();
+            ew += v * v;
+        }
+        (10.0 * (e / len as f32).log10(), rep, 2.0 * (c * c + d * d).sqrt() / ew)
+    };
+    let mut n = 0;
+    let mut sum = [0.0f32; 5];
+    let (mut buzz, mut pitched) = (0, 0);
+    for k in 0..inp.len().min(out.len()) {
+        let (Some(a), Some(b)) = (&inp[k], &out[k]) else { continue };
+        if a.clarity < PITCHED || b.clarity < PITCHED || k * hop + len >= hx.len().min(hy.len()) {
+            continue;
+        }
+        pitched += 1;
+        let (lx, rx, mx) = measure(&hx, k * hop, a.period);
+        if lx < -65.0 || rx > 0.35 {
+            continue;
+        }
+        let (ly, ry, my) = measure(&hy, k * hop, b.period);
+        n += 1;
+        for (s, v) in sum.iter_mut().zip([ly - lx, rx, ry, mx, my]) {
+            *s += v;
+        }
+        buzz += (ry > 0.5) as usize;
+    }
+    let m = sum.map(|v| v / n.max(1) as f32);
+    format!("  breath: {n} of {pitched} frames; level {:+.2} dB; repeats {:.3} -> {:.3}; pulses {:.3} -> {:.3}; buzzing {buzz} ({:.1} %)", m[0], m[1], m[2], m[3], m[4], 100.0 * buzz as f32 / n.max(1) as f32)
+}
+
+/// The output's level against the input's in treble bands, over the pitched frames (dB).
+fn treble_report(x: &[f32], y: &[f32], sr: f32, inp: &[Option<Frame>]) -> String {
+    let (len, hop) = ((FRAME_S * sr) as usize, (HOP_S * sr) as usize);
+    let bands: Vec<String> = [(2000.0, 4000.0), (4000.0, 8000.0), (8000.0, 12000.0), (12000.0, 16000.0), (16000.0, 20000.0)]
+        .iter()
+        .map(|&(lo, hi)| {
+            let level = |v: &[f32]| {
+                let mut f = [craft_dsp::filter::Svf::default(); 4];
+                for (k, q) in [0.541, 1.307].into_iter().enumerate() {
+                    f[k].set(lo, q, sr);
+                    f[k + 2].set(hi, q, sr);
+                }
+                let h: Vec<f32> = v.iter().map(|s| { let a = f[0].highpass(*s); let a = f[1].highpass(a); let a = f[2].lowpass(a); f[3].lowpass(a) }).collect();
+                inp.iter().enumerate().filter(|(k, f)| f.as_ref().is_some_and(|f| f.clarity > PITCHED) && k * hop + len < x.len().min(y.len())).map(|(k, _)| h[k * hop..k * hop + len].iter().map(|v| (v * v) as f64).sum::<f64>()).sum::<f64>()
+            };
+            format!("{:.0}-{:.0}k {:+.2}", lo / 1000.0, hi / 1000.0, 10.0 * (level(y) / level(x).max(1e-12)).log10())
+        })
+        .collect();
+    format!("  treble: {}", bands.join("  "))
+}
+
 /// A band for `n` samples: kick, snare and hats at 110 BPM, an eighth-note bass and strummed
 /// guitar chords.
 fn synth_band(n: usize, sr: f32) -> Vec<f32> {
@@ -584,6 +680,9 @@ fn run(x: &[f32], sr: f32, mode: &str, latency: LatencyMode, inp: &[Option<Frame
     let s = match mode {
         "hard" => settings(Some(0.0), latency),
         "auto" => settings(None, latency),
+        // Moved well away from the note, as a harmony or a transposition is
+        "up4" => TunerSettings { transpose: 4.0, ..settings(Some(0.0), latency) },
+        "down4" => TunerSettings { transpose: -4.0, ..settings(Some(0.0), latency) },
         _ => settings(Some(0.0), latency),
     };
     let mut t = Tuner::new(sr, 1);
@@ -807,6 +906,8 @@ fn main() {
             }
             println!();
             println!("{}", consonant_report(&x, aligned, sr, &grains));
+            println!("{}", breath_report(&x, aligned, sr, &inp, &out));
+            println!("{}", treble_report(&x, aligned, sr, &inp));
             // LAB_DETAIL="file:mode:from:to" prints frame by frame (seconds)
             if let Ok(d) = std::env::var("LAB_DETAIL") {
                 let p: Vec<&str> = d.split(':').collect();

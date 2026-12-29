@@ -29,6 +29,9 @@ reconstructed from the tagged history and GitHub Releases.
   algorithm is unchanged there.
 - B-Pitch RT, VocalPitch RT and VocalPitch Pro: short notes a semitone apart, as in a quick run,
   are followed sooner instead of sometimes being taken for vibrato and skipped.
+- Pitch plugins (B-Pitch, B-Pitch RT, VocalPitch RT, VocalPitch Pro, B-Bender, B-Harmony, S-Stack,
+  Chorale, Tandem and SoundSculptor): shifted voices keep more of their air. The top octave, most
+  noticeable in breath, was dulled slightly even by small corrections.
 - EraVerb: reverb tails in the 1970s color stay clean as they fade, and fade further before they
   end, instead of turning noisy. Loud sounds keep their grain, and the Grit modes and Cloister are unchanged.
 - B-Double: detuned and octave-down voices no longer roughen on certain notes (for example

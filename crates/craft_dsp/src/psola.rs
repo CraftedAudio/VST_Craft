@@ -112,6 +112,36 @@ impl Switches {
     }
 }
 
+/// Points of the kernel that reads between samples, and its table's steps per sample.
+const KERNEL: usize = 8;
+const KERNEL_STEPS: usize = 256;
+/// The kernel's window (Kaiser): flat far up into the treble, images well down.
+const KERNEL_BETA: f64 = 4.0;
+
+type Kernel = [[f32; KERNEL]; KERNEL_STEPS + 1];
+
+/// The windowed-sinc kernel at every step between two samples (each adds up to 1).
+fn kernel() -> &'static Kernel {
+    static TABLE: std::sync::OnceLock<Box<Kernel>> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        let bessel = |x: f64| (1..30).fold((1.0, 1.0), |(sum, term), k| { let t: f64 = term * (x / (2.0 * k as f64)).powi(2); (sum + t, t) }).0;
+        let mut table = Box::new([[0.0f32; KERNEL]; KERNEL_STEPS + 1]);
+        for (step, row) in table.iter_mut().enumerate() {
+            let f = step as f64 / KERNEL_STEPS as f64;
+            let w: [f64; KERNEL] = std::array::from_fn(|k| {
+                let x = k as f64 - (KERNEL / 2 - 1) as f64 - f;
+                let sinc = if x.abs() < 1e-9 { 1.0 } else { (std::f64::consts::PI * x).sin() / (std::f64::consts::PI * x) };
+                sinc * bessel(KERNEL_BETA * (1.0 - (x / (KERNEL / 2) as f64).powi(2)).max(0.0).sqrt())
+            });
+            let sum: f64 = w.iter().sum();
+            for (r, w) in row.iter_mut().zip(w) {
+                *r = (w / sum) as f32;
+            }
+        }
+        table
+    })
+}
+
 /// How a voice spaces its grains.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Shift {
@@ -131,6 +161,7 @@ struct Mark {
 
 /// The shared input analysis: a delayed copy of the input and its pitch marks.
 pub struct Analysis {
+    kernel: &'static Kernel,
     buf: Vec<f32>,
     lp: Vec<f32>,
     mask: usize,
@@ -185,6 +216,7 @@ impl Analysis {
         let grain_room = (max_period * 6.0 * (FORMANT_MIN / formant_min).max(1.0)) as usize;
         let len = (latency * 2 + grain_room + 16).next_power_of_two();
         Self {
+            kernel: kernel(),
             buf: vec![0.0; len],
             lp: vec![0.0; len],
             mask: len - 1,
@@ -360,14 +392,23 @@ impl Analysis {
         self.buf[((self.t - 1 - self.latency as u64) as usize) & self.mask]
     }
 
-    /// The input at a fractional sample time (4-point cubic Hermite: flat up into the treble,
-    /// where a straight line between samples would dull the highs by a different amount for
-    /// every grain, which roughens them).
+    /// The input at a fractional sample time. The kernel is long enough to be flat well up into
+    /// the treble: a short one dulls the highs by a different amount for every grain, which
+    /// takes the air off a voice and roughens it. The last few samples before the newest,
+    /// where it doesn't fit yet, are read with a 4-point cubic.
     #[inline]
     fn sample(&self, pos: f64) -> f32 {
         let i = pos.floor();
         let f = (pos - i) as f32;
         let i = i as i64 as usize;
+        if i.wrapping_add(KERNEL / 2) < self.t as usize {
+            let step = f * KERNEL_STEPS as f32;
+            let k = (step as usize).min(KERNEL_STEPS - 1);
+            let g = step - k as f32;
+            let (a, b) = (&self.kernel[k], &self.kernel[k + 1]);
+            let first = i.wrapping_sub(KERNEL / 2 - 1);
+            return (0..KERNEL).map(|n| (a[n] + (b[n] - a[n]) * g) * self.buf[first.wrapping_add(n) & self.mask]).sum();
+        }
         let xm = self.buf[i.wrapping_sub(1) & self.mask];
         let x0 = self.buf[i & self.mask];
         let x1 = self.buf[i.wrapping_add(1) & self.mask];
@@ -1046,6 +1087,20 @@ mod tests {
         }
         let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
         (freq, rms(&out[SR as usize / 2..]), rms(&input[SR as usize / 2..]))
+    }
+
+    #[test]
+    fn reading_between_samples_keeps_the_treble() {
+        // A tone read at every offset between samples, against the tone itself there
+        for hz in [1000.0f64, 6000.0, 10_000.0, 14_000.0] {
+            let w = std::f64::consts::TAU * hz / SR as f64;
+            let mut a = Analysis::new(SR, 400.0);
+            for i in 0..4000 {
+                a.push((w * i as f64).sin() as f32);
+            }
+            let worst = (0..2000).map(|k| 3000.0 + k as f64 * 0.37).map(|pos| (a.sample(pos) as f64 - (w * pos).sin()).abs()).fold(0.0, f64::max);
+            assert!(worst < 0.05, "{hz} Hz: off by {worst}");
+        }
     }
 
     #[test]
