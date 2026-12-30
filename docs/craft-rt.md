@@ -1,5 +1,13 @@
 # Proposal: `craft_rt` — a shared real-time handoff contract
 
+## Status
+
+On this branch, `craft_rt` now provides the latest-value mailbox and move-only resource handoff
+described below. G-DrumTrigger is the first migrated plugin: its render callback receives
+settings, instruments, pre-hit samples and audition samples from these queues and no longer
+reaches the editor- or loader-owned locks. S-Stack and the remaining migrations are still
+planned.
+
 ## Summary
 
 Several plugins hand editor-owned state and large resources to the audio thread through locks,

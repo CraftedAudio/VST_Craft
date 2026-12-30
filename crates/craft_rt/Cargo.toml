@@ -1,0 +1,12 @@
+[package]
+name = "craft_rt"
+description = "Safe, bounded handoffs for editor, worker and audio threads"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+# Only existing workspace primitives. The crate's public API uses no unsafe code.
+[dependencies]
+rtrb = { workspace = true }

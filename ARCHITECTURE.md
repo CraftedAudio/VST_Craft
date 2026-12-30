@@ -6,7 +6,7 @@ sharing tested DSP, editor infrastructure and suite identity. This document expl
 boundaries and the reasons for them. For day-to-day commands and working rules, see
 [AGENTS.md](AGENTS.md); for product and installation information, see [README.md](README.md).
 
-At `v0.3.0` the workspace has 75 packages: 58 plugin crates, 12 suite crates, four shared
+At `v0.3.0` the workspace has 76 packages: 58 plugin crates, 12 suite crates, five shared
 crates and `xtask`. The counts will change; the dependency boundaries are the stable part.
 
 ## System shape
@@ -49,11 +49,15 @@ suite crates are available to every plugin through the workspace dependencies in
 | `crates/craft_gui` | Suite and plugin identity (`Suite`, `PluginId`), presets and factory validation, undo and A/B history, standard controls, knobs, meters, spectrum, theme helpers and window sizing and memory. | `craft_dsp` |
 | `crates/craft_mod` | Drag-and-drop modulation: sources, targets, patches, engine, presets and editor. Used by plugins that opt into modulation, such as Kiln and Refrain. | `craft_gui` |
 | `crates/craft_tune` | Pitch, tuning, timing and harmony models: note and scale utilities, pitch tracking and correction, vibrato, key and tempo detection, segment and graph models, choir, room and doubler. | `craft_dsp` |
+| `crates/craft_rt` | Bounded latest-value mailboxes for control state and move-only handoffs for resources shared between editor/worker threads and the audio thread. | `rtrb` |
 
 `craft_dsp` is the base of the shared stack. Keeping it independent of nice-plug and egui lets
 tests and offline tools exercise DSP directly. `craft_gui` is the shared editor foundation;
 suite-specific painting and interaction belong in the suite kit, not here. `craft_mod` and
 `craft_tune` are domain engines that a plugin includes only when its design needs them.
+`craft_rt` is the runtime boundary for editor-owned state and resources the audio thread needs;
+it has no nice-plug, GUI or DSP dependency. The audio sides of its handoffs never lock, allocate,
+drop an owned resource or wait for a producer.
 
 ## Suite crates
 

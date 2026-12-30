@@ -1130,6 +1130,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft_rt"
+version = "0.3.0"
+dependencies = [
+ "rtrb",
+]
+
+[[package]]
 name = "craft_tune"
 version = "0.3.0"
 dependencies = [
@@ -1742,6 +1749,7 @@ dependencies = [
  "claxon",
  "craft_dsp",
  "craft_gui",
+ "craft_rt",
  "craft_tune",
  "egui",
  "hound",

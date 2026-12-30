@@ -45,6 +45,7 @@ craft_dsp = { path = "crates/craft_dsp" }
 craft_gui = { path = "crates/craft_gui" }
 craft_tune = { path = "crates/craft_tune" }
 craft_mod = { path = "crates/craft_mod" }
+craft_rt = { path = "crates/craft_rt" }
 # Suite kits: identity, and anything shared within one suite
 fantastic_kit = { path = "suites/fantastic/crates/fantastic_kit" }
 breakers_kit = { path = "suites/breakers/crates/breakers_kit" }

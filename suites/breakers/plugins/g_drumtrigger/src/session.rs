@@ -11,10 +11,13 @@
 //!
 //! The VST3 and CLAP builds are separate libraries, so they keep separate sessions.
 
+#![forbid(unsafe_code)]
+
 use crate::library::{self, Instrument};
-use crate::model::{Channel, PreRender, Source, PRE_LAYERS, SLOTS};
+use crate::model::{AudioSettings, Channel, PreRender, Source, MAX_BLEED, PRE_LAYERS, SLOTS};
 use crate::prehit::PreSample;
 use atomic_float::AtomicF32;
+use craft_rt::{handoff, latest, HandoffReceiver, HandoffSender, LatestReceiver, LatestSender, Owned};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -290,6 +293,25 @@ pub enum SlotStatus {
     Error(String),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AudioConfig {
+    pub settings: AudioSettings,
+    /// Other tracks' feeds, resolved on the control side from the saved bleed ids.
+    pub bleed_feeds: [usize; MAX_BLEED],
+    pub bleed_count: usize,
+}
+
+pub type AudioInstrument = Option<Owned<Arc<Instrument>>>;
+pub type AudioPreSample = Option<Owned<Arc<PreSample>>>;
+
+/// Control-side ends of one instance's audio queues.
+struct AudioOut {
+    settings: LatestSender<AudioConfig>,
+    instruments: [HandoffSender<AudioInstrument>; SLOTS],
+    pre: [HandoffSender<AudioPreSample>; PRE_LAYERS],
+    audition: HandoffSender<AudioInstrument>,
+}
+
 /// One instance's place in the session.
 pub struct Member {
     /// The instance's saved channel (the same object as its persistent field).
@@ -304,23 +326,21 @@ pub struct Member {
     pub in_peak: AtomicF32,
     pub sup_peak: AtomicF32,
     pub out_peak: AtomicF32,
-    /// Instruments for the audio thread, the articulation in use, and a version.
+    /// Instruments as shown by the editor. The audio thread owns its own copies, received
+    /// through its resource handoffs.
     pub loaded: Mutex<[Option<Arc<Instrument>>; SLOTS]>,
     pub art: [AtomicUsize; SLOTS],
     pub inst_rev: AtomicU64,
     /// What each slot's load was asked for (to load each source once), and how it went.
     requested: Mutex<[Source; SLOTS]>,
     pub status: Mutex<[SlotStatus; SLOTS]>,
-    /// Instruments the audio thread is done with (freed by the loader thread).
-    pub trash: Mutex<rtrb::Consumer<Arc<Instrument>>>,
-    /// Rendered pre-hit layers for the audio thread, and a version.
+    /// Rendered pre-hit layers for the editor, and a version.
     pub pre_loaded: Mutex<[Option<Arc<PreSample>>; PRE_LAYERS]>,
     pub pre_rev: AtomicU64,
     /// What each pre-hit layer's render was asked for, and how it went.
     pre_requested: Mutex<[PreRender; PRE_LAYERS]>,
     pub pre_status: Mutex<[SlotStatus; PRE_LAYERS]>,
-    pub pre_trash: Mutex<rtrb::Consumer<Arc<PreSample>>>,
-    /// The browser's audition sound.
+    /// The browser's audition sound as shown by the editor.
     pub audition: Mutex<Option<Arc<Instrument>>>,
     pub audition_rev: AtomicU64,
     /// A hit from the editor's pad: the velocity's bits (0 = none), taken by the audio thread.
@@ -345,13 +365,27 @@ pub struct Member {
     pub sample_rate: AtomicF32,
     /// The instance's host parameters (shown read-only in other instances' windows).
     pub host_params: OnceLock<Arc<crate::params::GDrumTriggerParams>>,
+    /// Control-side producers for the audio thread. The audio thread only sees the
+    /// corresponding receivers in `AudioEnds`; it never locks this.
+    audio_tx: Mutex<AudioOut>,
 }
 
 /// The audio thread's ends of a member's queues.
 pub struct AudioEnds {
-    pub trash: rtrb::Producer<Arc<Instrument>>,
-    pub pre_trash: rtrb::Producer<Arc<PreSample>>,
+    pub settings: LatestReceiver<AudioConfig>,
+    pub instruments: [HandoffReceiver<AudioInstrument>; SLOTS],
+    pub pre: [HandoffReceiver<AudioPreSample>; PRE_LAYERS],
+    pub audition: HandoffReceiver<AudioInstrument>,
     pub capture: rtrb::Producer<CaptureEvent>,
+}
+
+fn parallel_handoffs<T, const N: usize>(inbound: usize, returned: usize) -> ([HandoffSender<T>; N], [HandoffReceiver<T>; N]) {
+    let pairs: [(HandoffSender<T>, HandoffReceiver<T>); N] = std::array::from_fn(|_| handoff(inbound, returned));
+    let (tx, rx): (Vec<_>, Vec<_>) = pairs.into_iter().unzip();
+    (
+        tx.try_into().ok().expect("one sender per array slot"),
+        rx.try_into().ok().expect("one receiver per array slot"),
+    )
 }
 
 impl Member {
@@ -380,6 +414,39 @@ impl Member {
         while let Ok(e) = rx.pop() {
             buf.push(e);
         }
+    }
+
+    pub fn publish_settings(&self, config: AudioConfig) {
+        lock(&self.audio_tx).settings.publish(config);
+    }
+
+    pub fn publish_instrument(&self, slot: usize, instrument: AudioInstrument) {
+        lock(&self.audio_tx).instruments[slot].publish(instrument);
+    }
+
+    pub fn publish_pre(&self, layer: usize, sample: AudioPreSample) {
+        lock(&self.audio_tx).pre[layer].publish(sample);
+    }
+
+    pub fn publish_audition(&self, instrument: AudioInstrument) {
+        lock(&self.audio_tx).audition.publish(instrument);
+    }
+
+    /// Called by the loader loop on a non-audio thread: retry full queues and drop the
+    /// resources the audio thread returned.
+    pub fn flush_audio(&self) {
+        let mut out = lock(&self.audio_tx);
+        out.settings.flush();
+        for instrument in &mut out.instruments {
+            instrument.flush();
+            instrument.drain_returned();
+        }
+        for sample in &mut out.pre {
+            sample.flush();
+            sample.drain_returned();
+        }
+        out.audition.flush();
+        out.audition.drain_returned();
     }
 }
 
@@ -457,8 +524,10 @@ pub fn registry() -> Arc<Registry> {
 impl Registry {
     /// Adds an instance to the session.
     pub fn join(self: &Arc<Self>, state: Arc<RwLock<Channel>>) -> (Arc<Member>, AudioEnds) {
-        let (trash_p, trash_c) = rtrb::RingBuffer::new(64);
-        let (pre_trash_p, pre_trash_c) = rtrb::RingBuffer::new(64);
+        let (settings_tx, settings_rx) = latest::<AudioConfig>(32);
+        let (instruments_tx, instruments_rx) = parallel_handoffs::<AudioInstrument, SLOTS>(4, 8);
+        let (pre_tx, pre_rx) = parallel_handoffs::<AudioPreSample, PRE_LAYERS>(2, 4);
+        let (audition_tx, audition_rx) = handoff::<AudioInstrument>(2, 4);
         let (cap_p, cap_c) = rtrb::RingBuffer::new(4096);
         {
             let mut st = write(&state);
@@ -481,12 +550,10 @@ impl Registry {
             inst_rev: AtomicU64::new(0),
             requested: Mutex::new(Default::default()),
             status: Mutex::new(Default::default()),
-            trash: Mutex::new(trash_c),
             pre_loaded: Mutex::new(Default::default()),
             pre_rev: AtomicU64::new(0),
             pre_requested: Mutex::new(Default::default()),
             pre_status: Mutex::new(Default::default()),
-            pre_trash: Mutex::new(pre_trash_c),
             audition: Mutex::new(None),
             audition_rev: AtomicU64::new(0),
             pad: AtomicU32::new(0),
@@ -503,6 +570,12 @@ impl Registry {
             late_reference: AtomicBool::new(false),
             sample_rate: AtomicF32::new(self.sample_rate.load(Ordering::Relaxed)),
             host_params: OnceLock::new(),
+            audio_tx: Mutex::new(AudioOut {
+                settings: settings_tx,
+                instruments: instruments_tx,
+                pre: pre_tx,
+                audition: audition_tx,
+            }),
         });
         {
             let mut members = write(&self.members);
@@ -518,13 +591,23 @@ impl Registry {
             members.push(member.clone());
         }
         self.members_rev.fetch_add(1, Ordering::AcqRel);
+        self.publish_all_settings();
         {
             let mut loader = lock(&self.loader);
             if self.instances.fetch_add(1, Ordering::AcqRel) == 0 || loader.is_none() {
                 self.start_loader(&mut loader);
             }
         }
-        (member, AudioEnds { trash: trash_p, pre_trash: pre_trash_p, capture: cap_p })
+        (
+            member,
+            AudioEnds {
+                settings: settings_rx,
+                instruments: instruments_rx,
+                pre: pre_rx,
+                audition: audition_rx,
+                capture: cap_p,
+            },
+        )
     }
 
     /// Called when an instance's saved state was restored (its uid may have changed).
@@ -544,12 +627,14 @@ impl Registry {
         *lock(&member.pre_requested) = Default::default();
         self.touch(member);
         self.members_rev.fetch_add(1, Ordering::AcqRel);
+        self.publish_all_settings();
     }
 
     pub fn leave(&self, member: &Arc<Member>) {
         write(&self.members).retain(|m| !Arc::ptr_eq(m, member));
         FEED_USED[member.feed].store(false, Ordering::Release);
         self.members_rev.fetch_add(1, Ordering::AcqRel);
+        self.publish_all_settings();
         let mut loader = lock(&self.loader);
         if self.instances.fetch_sub(1, Ordering::AcqRel) == 1 {
             self.stop_loader(&mut loader);
@@ -571,6 +656,38 @@ impl Registry {
     pub fn touch(&self, member: &Arc<Member>) {
         member.rev.fetch_add(1, Ordering::AcqRel);
         self.sync(member);
+        self.publish_settings(member);
+    }
+
+    /// The audio-thread form of a channel: fixed-size settings plus the feed indices of
+    /// its current bleed sources. Resolving those here keeps the member list off the audio
+    /// thread.
+    fn audio_config(&self, member: &Arc<Member>) -> AudioConfig {
+        let settings = AudioSettings::from(&*read(&member.state));
+        let mut config = AudioConfig { settings, bleed_feeds: [0; MAX_BLEED], bleed_count: 0 };
+        let members = read(&self.members);
+        for uid in &settings.bleed[..settings.bleed_count.min(MAX_BLEED)] {
+            if let Some(other) = members.iter().find(|m| m.uid.load(Ordering::Relaxed) == *uid) {
+                if other.feed != member.feed && config.bleed_count < MAX_BLEED {
+                    config.bleed_feeds[config.bleed_count] = other.feed;
+                    config.bleed_count += 1;
+                }
+            }
+        }
+        config
+    }
+
+    /// Queues this member's latest control state for its audio thread. Called only on
+    /// control threads; the audio consumer drains the mailbox without a lock.
+    pub fn publish_settings(&self, member: &Arc<Member>) {
+        member.publish_settings(self.audio_config(member));
+        self.wake.notify_all();
+    }
+
+    fn publish_all_settings(&self) {
+        for member in self.channels() {
+            self.publish_settings(&member);
+        }
     }
 
     /// Changes a channel (no undo step; call [`Registry::checkpoint`] first for one).
@@ -822,9 +939,10 @@ impl Registry {
         }
         if job.audition {
             if let Ok((inst, _)) = self.get_instrument(&job.source) {
-                let old = lock(&member.audition).replace(inst);
+                let old = lock(&member.audition).replace(inst.clone());
                 drop(old);
                 member.audition_rev.fetch_add(1, Ordering::AcqRel);
+                member.publish_audition(Some(Owned::new(inst)));
             }
             return;
         }
@@ -847,15 +965,17 @@ impl Registry {
                 }
                 let art = inst.articulation_index(&read(&member.state).slots[job.slot].articulation);
                 member.art[job.slot].store(art, Ordering::Release);
-                let old = lock(&member.loaded)[job.slot].replace(inst);
+                let old = lock(&member.loaded)[job.slot].replace(inst.clone());
                 drop(old);
                 lock(&member.status)[job.slot] = SlotStatus::Ready;
                 member.inst_rev.fetch_add(1, Ordering::AcqRel);
+                member.publish_instrument(job.slot, Some(Owned::new(inst)));
             }
             Err(e) => {
                 lock(&member.status)[job.slot] = if let Some(name) = e.strip_prefix("Missing: ") { SlotStatus::Missing(name.to_owned()) } else { SlotStatus::Error(e) };
                 lock(&member.loaded)[job.slot] = None;
                 member.inst_rev.fetch_add(1, Ordering::AcqRel);
+                member.publish_instrument(job.slot, None);
             }
         }
     }
@@ -885,14 +1005,17 @@ impl Registry {
                     }
                 }
                 drop(requested);
-                let old = lock(&member.pre_loaded)[k].replace(Arc::new(rendered));
+                let rendered = Arc::new(rendered);
+                let old = lock(&member.pre_loaded)[k].replace(rendered.clone());
                 drop(old);
                 lock(&member.pre_status)[k] = SlotStatus::Ready;
+                member.publish_pre(k, Some(Owned::new(rendered)));
             }
             Err(e) => {
                 drop(requested);
                 lock(&member.pre_status)[k] = if let Some(name) = e.strip_prefix("Missing: ") { SlotStatus::Missing(name.to_owned()) } else { SlotStatus::Error(e) };
                 lock(&member.pre_loaded)[k] = None;
+                member.publish_pre(k, None);
             }
         }
         member.pre_rev.fetch_add(1, Ordering::AcqRel);
@@ -901,16 +1024,7 @@ impl Registry {
     /// Frees instruments the audio threads gave back, and collects captured MIDI.
     fn housekeeping(&self) {
         for m in read(&self.members).iter() {
-            let mut t = lock(&m.trash);
-            while let Ok(inst) = t.pop() {
-                drop(inst);
-            }
-            drop(t);
-            let mut t = lock(&m.pre_trash);
-            while let Ok(s) = t.pop() {
-                drop(s);
-            }
-            drop(t);
+            m.flush_audio();
             m.drain_capture();
         }
     }
@@ -973,5 +1087,21 @@ mod tests {
         // Far ahead: the ring has moved on
         f.write(100_000, &x);
         assert_eq!(f.read(100_000 - FEED_SIZE as i64), None);
+    }
+
+    #[test]
+    fn audio_settings_use_a_latest_value_mailbox() {
+        let reg = registry();
+        let (member, mut ends) = reg.join(Arc::new(RwLock::new(Channel::default())));
+        // Joining publishes the initial state. Clear it, then publish two edits before
+        // the audio consumer runs: it should see only the newest one.
+        assert!(ends.settings.take_latest().is_some());
+        reg.edit(&member, |channel| channel.sidechain = true);
+        reg.edit(&member, |channel| channel.listen_only = true);
+        let config = ends.settings.take_latest().expect("the latest edit is waiting");
+        assert!(config.settings.sidechain);
+        assert!(config.settings.listen_only);
+        assert!(ends.settings.take_latest().is_none());
+        reg.leave(&member);
     }
 }
