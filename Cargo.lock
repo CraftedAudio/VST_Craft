@@ -3650,6 +3650,7 @@ dependencies = [
  "breakers_kit",
  "craft_dsp",
  "craft_gui",
+ "craft_rt",
  "egui",
  "hound",
  "nice-plug",

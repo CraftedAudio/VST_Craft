@@ -3,10 +3,11 @@
 ## Status
 
 On this branch, `craft_rt` now provides the latest-value mailbox and move-only resource handoff
-described below. G-DrumTrigger is the first migrated plugin: its render callback receives
-settings, instruments, pre-hit samples and audition samples from these queues and no longer
-reaches the editor- or loader-owned locks. S-Stack and the remaining migrations are still
-planned.
+described below. G-DrumTrigger and S-Stack are the first migrated plugins. G-DrumTrigger's
+render callback receives settings, instruments, pre-hit samples and audition samples from
+these queues and no longer reaches the editor- or loader-owned locks. S-Stack receives its
+rendered take through the same resource handoff and returns the old render for the engine to
+drop. The remaining migrations are still planned.
 
 ## Summary
 
