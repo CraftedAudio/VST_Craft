@@ -310,7 +310,7 @@ impl DragEditor {
         let pal = self.pal;
         let painter = ui.painter();
         painter.rect_filled(r, CornerRadius::same((6.0 * s) as u8), pal.display);
-        let levels = self.shared.levels.lock().map(|l| *l).unwrap_or([[0.0; BINS]; 2]);
+        let levels = self.shared.levels.lock().map(|mut l| l.take_latest()).ok().flatten().unwrap_or([[0.0; BINS]; 2]);
         let inner = r.shrink(6.0 * s);
         let bw = inner.width() / BINS as f32;
         let mid = inner.center().y;

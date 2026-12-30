@@ -485,7 +485,7 @@ impl PowerEditor {
 
         // The scope
         let sc = Rect::from_center_size(pc + vec2(0.0, -6.0 * s), vec2(rad * 1.2, rad * 0.62));
-        let scope = sh.scope.lock().map(|g| *g).unwrap_or_default();
+        let scope = sh.scope.lock().map(|mut g| g.take_latest()).ok().flatten().unwrap_or_default();
         let w = sc.width() / COLS as f32;
         let h = sc.height() * 0.5;
         painter.line_segment([pos2(sc.left(), sc.center().y), pos2(sc.right(), sc.center().y)], Stroke::new(1.0, pal.grid));

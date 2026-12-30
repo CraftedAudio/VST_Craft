@@ -9,6 +9,7 @@ pub mod params;
 
 use atomic_float::{AtomicF32, AtomicF64};
 use audiocrew_dsp::stop::{Engine, Transport};
+use craft_rt::{latest, LatestReceiver, LatestSender};
 use nice_plug::prelude::*;
 use nice_plug_egui::{EguiEditorState, RepaintNotifier};
 use params::PowerParams;
@@ -45,7 +46,8 @@ pub struct Shared {
     pub loop_len: AtomicF32,
     pub limit: AtomicBool,
     pub latency_ms: AtomicF32,
-    pub scope: Mutex<Scope>,
+    /// The scope's latest snapshot for the editor. Audio publishes; the editor drains.
+    pub scope: Mutex<LatestReceiver<Scope>>,
     pub repaint: RepaintNotifier,
 }
 
@@ -57,6 +59,7 @@ pub struct PowerDown {
     sr: f32,
     latency: u32,
     scope: Scope,
+    scope_tx: LatestSender<Scope>,
     col: usize,
     col_n: usize,
     col_mark: bool,
@@ -77,6 +80,7 @@ impl Default for PowerDown {
         if cfg!(debug_assertions) {
             debug_startup(&params);
         }
+        let (scope_tx, scope_rx) = latest(16);
         Self {
             params,
             shared: Arc::new(Shared {
@@ -91,7 +95,7 @@ impl Default for PowerDown {
                 loop_len: AtomicF32::new(0.0),
                 limit: AtomicBool::new(false),
                 latency_ms: AtomicF32::new(0.0),
-                scope: Mutex::new(Scope::default()),
+                scope: Mutex::new(scope_rx),
                 repaint: RepaintNotifier::new(),
             }),
             editor_state: editor::default_state(),
@@ -99,6 +103,7 @@ impl Default for PowerDown {
             sr: 48000.0,
             latency: 0,
             scope: Scope::default(),
+            scope_tx,
             col: 0,
             col_n: 0,
             col_mark: false,
@@ -224,15 +229,15 @@ impl Plugin for PowerDown {
             sh.loop_len.store(e.loop_section.1, Ordering::Relaxed);
             sh.limit.store(e.limit, Ordering::Relaxed);
             sh.latency_ms.store(self.latency as f32 / self.sr * 1000.0, Ordering::Relaxed);
-            if let Ok(mut sc) = sh.scope.try_lock() {
-                // Oldest first
-                for k in 0..COLS {
-                    let j = (self.col + k) % COLS;
-                    sc.min[k] = self.scope.min[j];
-                    sc.max[k] = self.scope.max[j];
-                    sc.mark[k] = self.scope.mark[j];
-                }
+            let mut sc = Scope::default();
+            // Oldest first
+            for k in 0..COLS {
+                let j = (self.col + k) % COLS;
+                sc.min[k] = self.scope.min[j];
+                sc.max[k] = self.scope.max[j];
+                sc.mark[k] = self.scope.mark[j];
             }
+            self.scope_tx.publish(sc);
             self.repaint_counter += n;
             if self.repaint_counter as f32 > self.sr / 60.0 {
                 self.repaint_counter = 0;

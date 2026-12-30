@@ -7,7 +7,9 @@ described below. G-DrumTrigger and S-Stack are the first migrated plugins. G-Dru
 render callback receives settings, instruments, pre-hit samples and audition samples from
 these queues and no longer reaches the editor- or loader-owned locks. S-Stack receives its
 rendered take through the same resource handoff and returns the old render for the engine to
-drop. The remaining migrations are still planned.
+drop. DragTime, PowerDown and B-LUFS also publish their meter/scope snapshots through the
+latest-value mailbox instead of writing them under a render-thread lock. The remaining
+migrations are still planned.
 
 ## Summary
 

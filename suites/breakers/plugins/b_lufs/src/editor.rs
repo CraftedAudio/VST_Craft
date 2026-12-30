@@ -237,7 +237,7 @@ fn target_mark(painter: &Painter, panel: &Panel, c: Pos2, diff: f32) {
 impl BLUFSEditor {
     fn scene(&self) -> Scene {
         let p = &self.params;
-        let r = *self.shared.readings.lock().unwrap_or_else(|e| e.into_inner());
+        let r = self.shared.readings.lock().unwrap_or_else(|e| e.into_inner()).take_latest().unwrap_or_default();
         let w = p.weighting.value().meter();
         let settings = p.settings();
         let target = p.target().map(|t| meter::target_in(t, w));
