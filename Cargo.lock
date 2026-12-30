@@ -1124,6 +1124,7 @@ version = "0.3.0"
 dependencies = [
  "atomic_float",
  "craft_gui",
+ "craft_rt",
  "egui",
  "nice-plug",
  "serde",

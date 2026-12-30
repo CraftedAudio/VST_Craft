@@ -52,6 +52,7 @@ impl Default for Refrain {
             debug_startup(&params, &mods);
         }
         let mut mod_engine = ModEngine::new();
+        mod_engine.attach(&mods.shared);
         mod_engine.adopt(&compile(&mods.snapshot(), &targets::TARGETS));
         Self {
             params,
@@ -351,7 +352,7 @@ impl Plugin for Refrain {
         let tempo = transport.tempo.filter(|t| *t > 0.0).unwrap_or(120.0);
         let beats = if transport.playing { transport.pos_beats() } else { None };
         self.shared.tempo.store(tempo as f32, Ordering::Relaxed);
-        self.mod_engine.sync(&self.mods.shared);
+        self.mod_engine.sync();
         let editor_open = self.editor_state.is_open();
         let audition = self.shared.audition.load(Ordering::Relaxed);
         let bypass_target = if self.params.bypass.value() { 1.0 } else { 0.0 };

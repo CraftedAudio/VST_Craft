@@ -8,8 +8,9 @@ render callback receives settings, instruments, pre-hit samples and audition sam
 these queues and no longer reaches the editor- or loader-owned locks. S-Stack receives its
 rendered take through the same resource handoff and returns the old render for the engine to
 drop. DragTime, PowerDown and B-LUFS also publish their meter/scope snapshots through the
-latest-value mailbox instead of writing them under a render-thread lock. The remaining
-migrations are still planned.
+latest-value mailbox instead of writing them under a render-thread lock. The shared
+`craft_mod` modulation engine now receives its compiled patch through the same mailbox, which
+covers both Kiln and Refrain. The remaining migrations are still planned.
 
 ## Summary
 

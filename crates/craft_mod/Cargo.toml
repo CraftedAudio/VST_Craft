@@ -11,6 +11,7 @@ publish = false
 nice-plug = { workspace = true }
 egui = { workspace = true }
 craft_gui = { workspace = true }
+craft_rt = { workspace = true }
 atomic_float = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

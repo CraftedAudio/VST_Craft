@@ -57,6 +57,7 @@ impl Default for Kiln {
             debug_startup(&params, &mods);
         }
         let mut mod_engine = ModEngine::new();
+        mod_engine.attach(&mods.shared);
         mod_engine.adopt(&compile(&mods.snapshot(), &targets::TARGETS));
         let max_latency = craft_dsp::oversampling::latency_for_stages(5) + 1;
         Self {
@@ -325,7 +326,7 @@ impl Plugin for Kiln {
         let transport = context.transport();
         let tempo = transport.tempo.filter(|t| *t > 0.0).unwrap_or(120.0);
         let beats = if transport.playing { transport.pos_beats() } else { None };
-        self.mod_engine.sync(&self.mods.shared);
+        self.mod_engine.sync();
         let editor_open = self.editor_state.is_open();
         let bypass_target = if params.bypass.value() { 1.0 } else { 0.0 };
         let bypass_step = 1.0 / (0.01 * self.sample_rate);
