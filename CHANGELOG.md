@@ -17,6 +17,10 @@ reconstructed from the tagged history and GitHub Releases.
   what rises above the sound's own trend and boosting what falls below it. Four tone controls, a
   squash range, left/right and mid/side, side chain, Noise Guard, Max Boost and Max Cut, Protect
   Transients, Learn and Freeze, Auto Gain, output filters, and a mode that adds no latency.
+- **Crisper** (birchsound): an adaptive transient processor. It turns clicks and hits down or up
+  only at the frequencies they are made of. Five nodes shape where it works, and each band can cut
+  while the rest boosts, or the other way round. Three window lengths, Ignore Notes, left/right and
+  mid/side, Auto Gain, Clip Safe, linear phase, and a mode that adds no latency.
 - Exosphere: factory presets for every module, five to eight each, as starting points when you
   build a chain by hand. Open them with **Presets** in a module's header; your own module presets
   are listed below them.

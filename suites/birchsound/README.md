@@ -9,6 +9,7 @@ user files live in `Documents\birchsound`.
 |---|---|---|
 | <a href="../../tools/manuals/screens/smoother_hero.png"><img src="../../tools/manuals/screens/smoother_hero.png" alt="Smoother" width="360"></a> | **Smoother** (`plugins/smoother`) | Adaptive resonance suppressor: finds ringing, harsh and boomy frequencies as they come and go and cuts only those, with eight nodes, harmonic and transient protection, Learn and Freeze, and a no-latency mode |
 | <a href="../../tools/manuals/screens/fuller_hero.png"><img src="../../tools/manuals/screens/fuller_hero.png" alt="Fuller" width="360"></a> | **Fuller** (`plugins/fuller`) | Adaptive tone shaper: keeps evening out the balance of a sound around its own trend, with four tone controls, a squash range, mid/side, noise guard, Learn and Freeze, and a no-latency mode |
+| <a href="../../tools/manuals/screens/crisper_hero.png"><img src="../../tools/manuals/screens/crisper_hero.png" alt="Crisper" width="360"></a> | **Crisper** (`plugins/crisper`) | Adaptive transient processor: turns clicks and hits down or up only at the frequencies they are made of, or both at once, with a five-node sensitivity curve, three window lengths, Ignore Notes, mid/side, Clip Safe and a no-latency mode |
 
 ## Layout
 
@@ -21,11 +22,14 @@ user files live in `Documents\birchsound`.
   - `analysis`: what the engines share: the two-window spectrum measurement, the learned curve,
     loudness meters and ramps.
   - `balance`: Fuller's correction: the trend of the input, the tone controls, squash, noise guard.
-  - `curve`: the nodes' depth curve and limits.
+  - `clip`: the soft clipper behind Crisper's Clip Safe.
+  - `curve`: the nodes' depth curve, limits and direction.
   - `detect`: finds the resonances and turns them into cuts; note tracking and onset detection for
     the two Protect controls.
   - `fir`: turns the cuts into a minimum, linear or mixed phase filter and runs it without latency.
-  - `smoother`, `fuller`: the engines: settings, latency, stereo, learn and freeze, output.
+  - `transient`: finds transients per band and turns them into cuts and boosts.
+  - `smoother`, `fuller`, `crisper`: the engines: settings, latency, stereo, learn and freeze,
+    output.
 
 ## Smoother
 
@@ -71,7 +75,28 @@ user files live in `Documents\birchsound`.
 - Debug standalone: as for Smoother, except `FP_SELECT`.
 - Not yet tried in a DAW. Mono and stereo only.
 
+## Crisper
+
+`com.birchsound.crisper`, VST3 `BirchSndCrisper1`.
+
+- Method: a band holds a transient while it is louder than its own maximum of the recent past (25
+  to 55 ms, up to one window ago, over neighboring bands too; Boeck and Widmer, DAFx-13). Steady
+  noise, voice pulses, vibrato and slides stay below that maximum, so they need no exceptions.
+- Windows (at 44.1/48 kHz): 256, 512 or 1024 samples, eight measurements per window at Normal,
+  16 at High, 32 at Ultra. Filters: 256, 1024 or 2048 taps, minimum or linear phase.
+- Ignore Notes goes by how suddenly a rise begins and how uneven the spectrum is. Its limits were
+  set on four vocal recordings with `examples/crisper_lab.rs`. There, at 100 % and with the Short
+  window, notes changed by more than 3 dB fell from 32 to 7 %, clicks from 45 to 39 %.
+- Latency: half a window (128, 256 or 512 samples), plus half the filter with Linear (128, 512 or
+  1024). 0 with Low Latency at every rate.
+- CPU at 48 kHz, stereo: Normal 2.8 to 4.1 %, High 6 %, Ultra 11 to 13 % of one core; at 192 kHz
+  9 to 33 %.
+- Clip Safe oversamples only what the clipper changes, so it adds no delay.
+- Debug standalone: as for Smoother, with `FP_SELECT=<1 to 5>` (Low Cut, three bands, High Cut).
+- Not yet tried in a DAW. Mono and stereo only, no side chain.
+
 ```
+cargo run --release -p birchsound_dsp --example crisper_lab -- <wav files>
 cargo test -p birchsound_dsp --release
 cargo test -p birchsound_dsp --release -- --ignored --nocapture   # CPU
 cargo run -p smoother --features standalone -- --backend dummy

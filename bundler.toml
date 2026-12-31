@@ -181,3 +181,6 @@ name = "Smoother"
 
 [fuller]
 name = "Fuller"
+
+[crisper]
+name = "Crisper"

@@ -23,11 +23,13 @@ pub struct Node {
     pub focus: f32,
     /// Deepest cut allowed in the node's range, in dB.
     pub max_cut: Option<f32>,
+    /// Works in the opposite direction in the node's range (cut instead of boost, or back).
+    pub flip: bool,
 }
 
 impl Default for Node {
     fn default() -> Self {
-        Self { on: false, shape: Shape::Bell, freq: 1000.0, depth: 0.0, q: 1.0, slope_db: 12.0, focus: 0.0, max_cut: None }
+        Self { on: false, shape: Shape::Bell, freq: 1000.0, depth: 0.0, q: 1.0, slope_db: 12.0, focus: 0.0, max_cut: None, flip: false }
     }
 }
 
@@ -57,6 +59,8 @@ pub struct DepthCurve {
     pub db: [Bands; 2],
     /// The deepest cut the nodes allow per channel, in dB.
     pub limit: [Bands; 2],
+    /// The direction per channel: 1 as usual, -1 where a node flips it, and in between.
+    pub turn: [Bands; 2],
 }
 
 impl DepthCurve {
@@ -68,6 +72,7 @@ impl DepthCurve {
             ranges: Box::new([[0.0; BANDS]; NODES]),
             db: [[0.0; BANDS]; 2],
             limit: [[f32::INFINITY; BANDS]; 2],
+            turn: [[1.0; BANDS]; 2],
         }
     }
 
@@ -104,6 +109,7 @@ impl DepthCurve {
             let mut any_pass = false;
             self.db[c].fill(0.0);
             self.limit[c].fill(f32::INFINITY);
+            self.turn[c].fill(1.0);
             for (i, n) in nodes.iter().enumerate().filter(|(_, n)| n.on) {
                 let amount = focus_gains(n.focus)[c];
                 if amount <= 0.0 {
@@ -116,6 +122,9 @@ impl DepthCurve {
                         pass[b] = pass[b].max(v);
                     } else {
                         self.db[c][b] += v;
+                    }
+                    if n.flip {
+                        self.turn[c][b] = self.turn[c][b].min(1.0 - 2.0 * self.ranges[i][b] * amount);
                     }
                     if let Some(limit) = n.max_cut {
                         self.limit[c][b] = self.limit[c][b].min(limit / (self.ranges[i][b] * amount).max(1e-3));

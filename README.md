@@ -80,10 +80,10 @@ Creative rhythm effects: a shaped multi-effect, tape-style half-speed and tape s
 
 ### birchsound
 
-Spectral mixing tools: an adaptive resonance suppressor and an adaptive tone shaper.
+Spectral mixing tools: an adaptive resonance suppressor, an adaptive tone shaper and an adaptive transient processor.
 
 <table>
-<tr><td width="50%" align="center"><a href="tools/manuals/screens/smoother_hero.png"><img src="tools/manuals/screens/smoother_hero.png" alt="Smoother"></a><br><b>Smoother</b>: Adaptive resonance suppressor</td><td width="50%" align="center"><a href="tools/manuals/screens/fuller_hero.png"><img src="tools/manuals/screens/fuller_hero.png" alt="Fuller"></a><br><b>Fuller</b>: Adaptive tone shaper</td></tr>
+<tr><td width="33%" align="center"><a href="tools/manuals/screens/smoother_hero.png"><img src="tools/manuals/screens/smoother_hero.png" alt="Smoother"></a><br><b>Smoother</b>: Adaptive resonance suppressor</td><td width="33%" align="center"><a href="tools/manuals/screens/fuller_hero.png"><img src="tools/manuals/screens/fuller_hero.png" alt="Fuller"></a><br><b>Fuller</b>: Adaptive tone shaper</td><td width="33%" align="center"><a href="tools/manuals/screens/crisper_hero.png"><img src="tools/manuals/screens/crisper_hero.png" alt="Crisper"></a><br><b>Crisper</b>: Adaptive transient processor</td></tr>
 </table>
 
 ## Suites
@@ -150,6 +150,7 @@ Spectral mixing tools: an adaptive resonance suppressor and an adaptive tone sha
 |  | <a href="tools/manuals/screens/powerdown_hero.png"><img src="tools/manuals/screens/powerdown_hero.png" alt="PowerDown" width="360"></a> | [**PowerDown**](suites/audiocrew/plugins/powerdown) | Tape stops, dives, stutters and backspins in time with the song |
 | [**birchsound**](suites/birchsound/README.md) | <a href="tools/manuals/screens/smoother_hero.png"><img src="tools/manuals/screens/smoother_hero.png" alt="Smoother" width="360"></a> | [**Smoother**](suites/birchsound/plugins/smoother) | Adaptive resonance suppressor: finds ringing, harsh and boomy frequencies as they come and go and cuts only those, with eight nodes, harmonic and transient protection, Learn and Freeze, and a no-latency mode |
 |  | <a href="tools/manuals/screens/fuller_hero.png"><img src="tools/manuals/screens/fuller_hero.png" alt="Fuller" width="360"></a> | [**Fuller**](suites/birchsound/plugins/fuller) | Adaptive tone shaper: keeps evening out the balance of a sound around its own trend, with four tone controls, a squash range, mid/side, noise guard, Learn and Freeze, and a no-latency mode |
+|  | <a href="tools/manuals/screens/crisper_hero.png"><img src="tools/manuals/screens/crisper_hero.png" alt="Crisper" width="360"></a> | [**Crisper**](suites/birchsound/plugins/crisper) | Adaptive transient processor: turns clicks and hits down or up only at the frequencies they are made of, or both at once, with a five-node sensitivity curve, three window lengths, Ignore Notes, mid/side, Clip Safe and a no-latency mode |
 
 ## Layout
 

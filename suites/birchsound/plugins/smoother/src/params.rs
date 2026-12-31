@@ -191,6 +191,7 @@ impl NodeParams {
             slope_db: if shape.has_slope() { self.slope.value().db() } else { 12.0 },
             focus: self.focus.value() / 100.0,
             max_cut: limit(self.max_cut.value()),
+            flip: false,
         }
     }
 }

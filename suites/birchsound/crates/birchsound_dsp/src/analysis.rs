@@ -73,8 +73,8 @@ impl Ramp {
     }
 }
 
-struct Window {
-    size: usize,
+pub(crate) struct Window {
+    pub size: usize,
     even: Vec<f32>,
     skewed: Vec<f32>,
     even_norm: f32,
@@ -87,7 +87,7 @@ struct Window {
 }
 
 impl Window {
-    fn new(size: usize, sample_rate: f32) -> Self {
+    pub fn new(size: usize, sample_rate: f32) -> Self {
         let fft = RealFftPlanner::<f32>::new().plan_fft_forward(size);
         // Raised cosines: symmetric, and one that peaks at 7/8 of its length
         let window = |peak: f32| -> Vec<f32> {
@@ -116,7 +116,7 @@ impl Window {
     }
 
     /// Band powers of `x`, or of a channel of the mid/side pair made from two inputs.
-    fn measure(&mut self, a: &[f32], other: Option<(&[f32], usize)>, skewed: bool, out: &mut Bands) {
+    pub fn measure(&mut self, a: &[f32], other: Option<(&[f32], usize)>, skewed: bool, out: &mut Bands) {
         let (w, norm) = if skewed { (&self.skewed, self.skewed_norm) } else { (&self.even, self.even_norm) };
         match other {
             None => {

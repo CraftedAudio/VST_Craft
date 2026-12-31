@@ -527,6 +527,7 @@ version = "0.3.0"
 dependencies = [
  "atomic_float",
  "craft_dsp",
+ "hound",
  "realfft",
 ]
 
@@ -1165,6 +1166,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0ba106e844045ddc02c20768ac4b0b7cb45f2cc2ecbd833ac9f5dacb183c2055"
 dependencies = [
  "cfg-if",
+]
+
+[[package]]
+name = "crisper"
+version = "0.3.0"
+dependencies = [
+ "atomic_float",
+ "birchsound_dsp",
+ "birchsound_kit",
+ "craft_dsp",
+ "craft_gui",
+ "egui",
+ "nice-plug",
+ "nice-plug-egui",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
