@@ -13,6 +13,10 @@ reconstructed from the tagged history and GitHub Releases.
   It finds ringing, harsh and boomy frequencies as they come and go and cuts only those. Soft and
   Hard modes, eight nodes with their own Max Cut, mid/side, side chain, Protect Harmonics, Protect
   Transients, Learn and Freeze, Auto Gain, linear phase, and a mode that adds no latency.
+- **Fuller** (birchsound): an adaptive tone shaper. It keeps the balance of a sound even by cutting
+  what rises above the sound's own trend and boosting what falls below it. Four tone controls, a
+  squash range, left/right and mid/side, side chain, Noise Guard, Max Boost and Max Cut, Protect
+  Transients, Learn and Freeze, Auto Gain, output filters, and a mode that adds no latency.
 - Exosphere: factory presets for every module, five to eight each, as starting points when you
   build a chain by hand. Open them with **Presets** in a module's header; your own module presets
   are listed below them.

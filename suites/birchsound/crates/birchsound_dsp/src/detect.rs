@@ -99,7 +99,7 @@ impl Shape {
 
 /// Zero below `-w`, `x` above `w`, smooth in between.
 #[inline]
-fn knee(x: f32, w: f32) -> f32 {
+pub(crate) fn knee(x: f32, w: f32) -> f32 {
     if x <= -w {
         0.0
     } else if x >= w {
@@ -148,12 +148,43 @@ pub struct Frame<'a> {
     pub hop_s: f32,
 }
 
+/// Finds hits: sudden rises of the energy around each octave.
+#[derive(Default)]
+pub struct Onsets {
+    slow: [f32; GROUPS],
+    onset: [f32; GROUPS],
+}
+
+impl Onsets {
+    pub fn track(&mut self, quick: &Bands, hop_s: f32) {
+        let mut groups = [0.0f32; GROUPS];
+        for (g, p) in groups.iter_mut().zip(quick.as_chunks::<GROUP>().0) {
+            *g = p.iter().sum();
+        }
+        let follow = 1.0 - (-hop_s / 0.08).exp();
+        let fall = (-hop_s / 0.04).exp();
+        for g in 0..GROUPS {
+            // With its neighbors: a single octave of noise fluctuates too much
+            let e = groups[g] + 0.5 * (groups[g.saturating_sub(1)] + groups[(g + 1).min(GROUPS - 1)]);
+            let rise = power_db(e + 1e-9) - power_db(self.slow[g] + 1e-9);
+            self.slow[g] += (e - self.slow[g]) * follow;
+            self.onset[g] = ((rise - 5.0) / 7.0).clamp(0.0, 1.0).max(self.onset[g] * fall);
+        }
+    }
+
+    /// 0..1 for a band: how much of a hit is in progress there.
+    pub fn at(&self, b: usize) -> f32 {
+        let x = ((b as f32 - 0.5 * PER_OCTAVE) / GROUP as f32).clamp(0.0, (GROUPS - 1) as f32);
+        let i = (x as usize).min(GROUPS - 2);
+        self.onset[i] + (self.onset[i + 1] - self.onset[i]) * (x - i as f32)
+    }
+}
+
 /// The state of one channel's detection.
 pub struct Detector {
     level: Bands,
     held: Bands,
-    slow: [f32; GROUPS],
-    onset: [f32; GROUPS],
+    onsets: Onsets,
     /// The measured level per band in dB, for display.
     pub level_db: Bands,
     /// The resulting cut per band, in positive dB, before any limit.
@@ -162,7 +193,7 @@ pub struct Detector {
 
 impl Default for Detector {
     fn default() -> Self {
-        Self { level: [0.0; BANDS], held: [0.0; BANDS], slow: [0.0; GROUPS], onset: [0.0; GROUPS], level_db: [-160.0; BANDS], cut: [0.0; BANDS] }
+        Self { level: [0.0; BANDS], held: [0.0; BANDS], onsets: Onsets::default(), level_db: [-160.0; BANDS], cut: [0.0; BANDS] }
     }
 }
 
@@ -180,9 +211,9 @@ impl Detector {
             self.spare_harmonics(f0, amount, &shape.coarse, &mut excess);
         }
 
-        self.track_onsets(f.quick, f.hop_s);
+        self.onsets.track(f.quick, f.hop_s);
         for b in 0..BANDS {
-            let relax = if f.transients > 0.0 { 1.0 - f.transients * self.onset_at(b) } else { 1.0 };
+            let relax = if f.transients > 0.0 { 1.0 - f.transients * self.onsets.at(b) } else { 1.0 };
             let level = self.level_db[b];
             let depth = (f.depth * (f.curve[b] * (std::f32::consts::LN_10 / 20.0)).exp()).min(15.0);
             // Fade out near silence, so the noise floor is left alone
@@ -238,28 +269,6 @@ impl Detector {
             let spared = excess[b].min(alone.max(broad[b]));
             excess[b] += (spared - excess[b]) * amount;
         }
-    }
-
-    fn track_onsets(&mut self, quick: &Bands, hop_s: f32) {
-        let mut groups = [0.0f32; GROUPS];
-        for (g, p) in groups.iter_mut().zip(quick.as_chunks::<GROUP>().0) {
-            *g = p.iter().sum();
-        }
-        let follow = 1.0 - (-hop_s / 0.08).exp();
-        let fall = (-hop_s / 0.04).exp();
-        for g in 0..GROUPS {
-            // With its neighbors: a single octave of noise fluctuates too much
-            let e = groups[g] + 0.5 * (groups[g.saturating_sub(1)] + groups[(g + 1).min(GROUPS - 1)]);
-            let rise = power_db(e + 1e-9) - power_db(self.slow[g] + 1e-9);
-            self.slow[g] += (e - self.slow[g]) * follow;
-            self.onset[g] = ((rise - 5.0) / 7.0).clamp(0.0, 1.0).max(self.onset[g] * fall);
-        }
-    }
-
-    fn onset_at(&self, b: usize) -> f32 {
-        let x = ((b as f32 - 0.5 * PER_OCTAVE) / GROUP as f32).clamp(0.0, (GROUPS - 1) as f32);
-        let i = (x as usize).min(GROUPS - 2);
-        self.onset[i] + (self.onset[i + 1] - self.onset[i]) * (x - i as f32)
     }
 
     /// Averages the state of two channels, for when their meaning changes.

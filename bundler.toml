@@ -178,3 +178,6 @@ name = "S-Effects"
 
 [smoother]
 name = "Smoother"
+
+[fuller]
+name = "Fuller"

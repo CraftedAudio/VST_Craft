@@ -80,10 +80,10 @@ Creative rhythm effects: a shaped multi-effect, tape-style half-speed and tape s
 
 ### birchsound
 
-Spectral mixing tools, starting with an adaptive resonance suppressor.
+Spectral mixing tools: an adaptive resonance suppressor and an adaptive tone shaper.
 
 <table>
-<tr><td width="100%" align="center"><a href="tools/manuals/screens/smoother_hero.png"><img src="tools/manuals/screens/smoother_hero.png" alt="Smoother"></a><br><b>Smoother</b>: Adaptive resonance suppressor</td></tr>
+<tr><td width="50%" align="center"><a href="tools/manuals/screens/smoother_hero.png"><img src="tools/manuals/screens/smoother_hero.png" alt="Smoother"></a><br><b>Smoother</b>: Adaptive resonance suppressor</td><td width="50%" align="center"><a href="tools/manuals/screens/fuller_hero.png"><img src="tools/manuals/screens/fuller_hero.png" alt="Fuller"></a><br><b>Fuller</b>: Adaptive tone shaper</td></tr>
 </table>
 
 ## Suites
@@ -149,6 +149,7 @@ Spectral mixing tools, starting with an adaptive resonance suppressor.
 |  | <a href="tools/manuals/screens/dragtime_hero.png"><img src="tools/manuals/screens/dragtime_hero.png" alt="DragTime" width="360"></a> | [**DragTime**](suites/audiocrew/plugins/dragtime) | Tape-style slowdown: half-speed, third-speed and slower, locked to the song |
 |  | <a href="tools/manuals/screens/powerdown_hero.png"><img src="tools/manuals/screens/powerdown_hero.png" alt="PowerDown" width="360"></a> | [**PowerDown**](suites/audiocrew/plugins/powerdown) | Tape stops, dives, stutters and backspins in time with the song |
 | [**birchsound**](suites/birchsound/README.md) | <a href="tools/manuals/screens/smoother_hero.png"><img src="tools/manuals/screens/smoother_hero.png" alt="Smoother" width="360"></a> | [**Smoother**](suites/birchsound/plugins/smoother) | Adaptive resonance suppressor: finds ringing, harsh and boomy frequencies as they come and go and cuts only those, with eight nodes, harmonic and transient protection, Learn and Freeze, and a no-latency mode |
+|  | <a href="tools/manuals/screens/fuller_hero.png"><img src="tools/manuals/screens/fuller_hero.png" alt="Fuller" width="360"></a> | [**Fuller**](suites/birchsound/plugins/fuller) | Adaptive tone shaper: keeps evening out the balance of a sound around its own trend, with four tone controls, a squash range, mid/side, noise guard, Learn and Freeze, and a no-latency mode |
 
 ## Layout
 

@@ -10,8 +10,8 @@ use birchsound_dsp::curve::{DepthCurve, Node, NODES};
 use birchsound_dsp::detect::tilt_weights;
 use birchsound_dsp::grid::{band_at, band_hz, sample, Bands, BANDS};
 use birchsound_kit::theme::{self, with_alpha};
-use birchsound_kit::widgets::{self, Knob};
-use egui::{pos2, vec2, Align2, Color32, FontId, Mesh, Painter, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, Vec2};
+use birchsound_kit::widgets::{self, fill, Knob};
+use egui::{pos2, vec2, Align2, FontId, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, Vec2};
 use nice_plug::context::gui::GuiContext;
 use nice_plug::prelude::*;
 use std::sync::atomic::Ordering;
@@ -90,20 +90,6 @@ impl Coords {
     fn level_y(&self, db: f32) -> f32 {
         self.rect.top() + (-(db + 6.0) / 90.0).clamp(0.0, 1.0) * self.rect.height()
     }
-}
-
-/// Fills between two lines that share their x positions.
-fn fill(painter: &Painter, a: &[Pos2], b: &[Pos2], color: Color32) {
-    let mut mesh = Mesh::default();
-    for (p, q) in a.iter().zip(b) {
-        mesh.colored_vertex(*p, color);
-        mesh.colored_vertex(*q, color);
-    }
-    for i in 0..a.len().saturating_sub(1) as u32 {
-        mesh.add_triangle(2 * i, 2 * i + 1, 2 * i + 2);
-        mesh.add_triangle(2 * i + 1, 2 * i + 3, 2 * i + 2);
-    }
-    painter.add(Shape::mesh(mesh));
 }
 
 impl Graph {
@@ -727,7 +713,7 @@ fn on_tips() -> bool {
 }
 
 /// A small drawing of what a shape does to the curve.
-fn shape_icon(painter: &Painter, r: Rect, shape: NodeShape, stroke: Stroke) {
+fn shape_icon(painter: &egui::Painter, r: Rect, shape: NodeShape, stroke: Stroke) {
     let f = |x: f32| -> f32 {
         let step = |x: f32, w: f32| 1.0 / (1.0 + (-x / w).exp());
         match shape {

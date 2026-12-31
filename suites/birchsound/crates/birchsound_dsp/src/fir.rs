@@ -127,6 +127,59 @@ impl Designer {
         }
     }
 
+    /// From the real cepstrum in `time` to the log spectrum of the minimum-phase filter in `spec`.
+    fn fold(&mut self) {
+        let n = self.fft;
+        let scale = 1.0 / n as f32;
+        for (i, c) in self.time.iter_mut().enumerate() {
+            *c *= match i {
+                0 => scale,
+                _ if i < n / 2 => 2.0 * scale,
+                _ if i == n / 2 => scale,
+                _ => 0.0,
+            };
+        }
+        let _ = self.forward.process_with_scratch(&mut self.time, &mut self.spec, &mut self.scratch_f);
+    }
+
+    /// A filter between linear and minimum phase: the broad part of the curve gets no phase shift,
+    /// so it sums cleanly with the dry sound, and `detail` (a part of `gain`) gets a minimum-phase
+    /// response, so it doesn't ring ahead of the sound. Both are in dB. The filter is delayed by
+    /// `delay` samples.
+    pub fn design_mixed(&mut self, gain: &Bands, detail: &Bands, delay: usize, out: &mut [f32]) {
+        let n = self.fft;
+        let to_ln = LN_10 / 20.0;
+        for (s, &(i, t)) in self.spec.iter_mut().zip(&self.bin_band) {
+            let i = i as usize;
+            *s = Complex32::new((detail[i] + (detail[i + 1] - detail[i]) * t) * to_ln, 0.0);
+        }
+        let _ = self.inverse.process_with_scratch(&mut self.spec, &mut self.time, &mut self.scratch_i);
+        self.fold();
+        for (k, (s, &(i, t))) in self.spec.iter_mut().zip(&self.bin_band).enumerate() {
+            let i = i as usize;
+            let m = ((gain[i] + (gain[i + 1] - gain[i]) * t) * to_ln).exp();
+            // Reduced to one turn first, to keep f32 accurate
+            let turn = (k * delay % n) as f32 / n as f32;
+            let (sin, cos) = (s.im - 2.0 * PI * turn).sin_cos();
+            *s = Complex32::new(m * cos, m * sin);
+        }
+        self.spec[0].im = 0.0;
+        self.spec[n / 2].im = 0.0;
+        let _ = self.inverse.process_with_scratch(&mut self.spec, &mut self.time, &mut self.scratch_i);
+        let scale = 1.0 / n as f32;
+        for (o, x) in out.iter_mut().zip(&self.time) {
+            *o = x * scale;
+        }
+        let start = self.taps - self.taper.len();
+        for (o, w) in out[start..].iter_mut().zip(&self.taper) {
+            *o *= w;
+        }
+        let rise = delay / 2;
+        for (i, o) in out[..rise].iter_mut().enumerate() {
+            *o *= 0.5 - 0.5 * (PI * (i as f32 + 0.5) / rise as f32).cos();
+        }
+    }
+
     /// `cut` is in positive dB. With `linear`, the filter is symmetric around `taps / 2`.
     pub fn design(&mut self, cut: &Bands, linear: bool, out: &mut [f32]) {
         let n = self.fft;
@@ -147,15 +200,7 @@ impl Designer {
             }
             return;
         }
-        for (i, c) in self.time.iter_mut().enumerate() {
-            *c *= match i {
-                0 => scale,
-                _ if i < n / 2 => 2.0 * scale,
-                _ if i == n / 2 => scale,
-                _ => 0.0,
-            };
-        }
-        let _ = self.forward.process_with_scratch(&mut self.time, &mut self.spec, &mut self.scratch_f);
+        self.fold();
         for s in &mut self.spec {
             let m = s.re.exp();
             let (sin, cos) = s.im.sin_cos();

@@ -1727,6 +1727,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8878864ba14bb86e818a412bfd6f18f9eabd4ec0f008a28e8f7eb61db532fcf9"
 
 [[package]]
+name = "fuller"
+version = "0.3.0"
+dependencies = [
+ "atomic_float",
+ "birchsound_dsp",
+ "birchsound_kit",
+ "craft_dsp",
+ "craft_gui",
+ "egui",
+ "nice-plug",
+ "nice-plug-egui",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -7,37 +7,19 @@
 //! R. Martin, "A Low Delay, Variable Resolution, Perfect Reconstruction Spectral
 //! Analysis-Synthesis System for Speech Enhancement", EUSIPCO 2007), and the cuts arrive later.
 
+use crate::analysis::{hop_len, scale_for, Analyzer, KMeter, Ramp, LONG, MAX_HOP, TAPS};
 use crate::curve::{focus_gains, listen_design, DepthCurve, Node, NODES};
 use crate::db_to_gain;
 use crate::detect::{Detector, Frame, Shape, Tuning, MAX_CUT_DB};
 use crate::fir::{rotate, Designer, History, VaryingFir};
-use crate::grid::{band_hz, BandMap, Bands, BANDS};
-use atomic_float::AtomicF32;
+use crate::grid::{Bands, BANDS};
 use craft_dsp::dsp::DelayLine;
 use craft_dsp::filter::{design_band, Biquad, BiquadState, Sos, MAX_SECTIONS};
 use craft_dsp::loudness::k_weighting;
 use craft_dsp::pitch::Yin;
-use realfft::num_complex::Complex32;
-use realfft::{RealFftPlanner, RealToComplex};
-use std::f32::consts::PI;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
-/// Sizes at 44.1 and 48 kHz; they scale with the sample rate.
-const LONG: usize = 4096;
-const SHORT: usize = 1024;
-const TAPS: usize = 2048;
-const MAX_HOP: usize = 256;
-/// How far ahead of the audio the short window looks, for the attack.
-const LOOK_AHEAD: usize = 512;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Quality {
-    #[default]
-    Normal,
-    High,
-    Ultra,
-}
+pub use crate::analysis::{FrozenCurve, Quality};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Settings {
@@ -105,108 +87,6 @@ impl Default for Settings {
     }
 }
 
-/// A learned set of cuts. Written by the audio thread or by loading a project, without locks.
-pub struct FrozenCurve {
-    pub cuts: [[AtomicF32; BANDS]; 2],
-    /// The Depth setting the curve was learned at; Depth scales it from there.
-    pub depth: AtomicF32,
-    pub ready: AtomicBool,
-}
-
-impl Default for FrozenCurve {
-    fn default() -> Self {
-        Self { cuts: std::array::from_fn(|_| std::array::from_fn(|_| AtomicF32::new(0.0))), depth: AtomicF32::new(5.0), ready: AtomicBool::new(false) }
-    }
-}
-
-/// Moves toward its target in equal steps over 15 ms.
-#[derive(Default, Clone, Copy)]
-struct Ramp {
-    at: f32,
-    to: f32,
-}
-
-impl Ramp {
-    #[inline]
-    fn next(&mut self, step: f32) -> f32 {
-        self.at += (self.to - self.at).clamp(-step, step);
-        self.at
-    }
-
-    fn set(&mut self, on: bool) {
-        self.to = on as u8 as f32;
-    }
-}
-
-struct Window {
-    size: usize,
-    even: Vec<f32>,
-    skewed: Vec<f32>,
-    even_norm: f32,
-    skewed_norm: f32,
-    fft: Arc<dyn RealToComplex<f32>>,
-    map: BandMap,
-    time: Vec<f32>,
-    spec: Vec<Complex32>,
-    scratch: Vec<Complex32>,
-}
-
-impl Window {
-    fn new(size: usize, sample_rate: f32) -> Self {
-        let fft = RealFftPlanner::<f32>::new().plan_fft_forward(size);
-        // Raised cosines: symmetric, and one that peaks at 7/8 of its length
-        let window = |peak: f32| -> Vec<f32> {
-            (0..size)
-                .map(|i| {
-                    let x = (i as f32 + 0.5) / size as f32;
-                    let d = if x < peak { (peak - x) / peak } else { (x - peak) / (1.0 - peak) };
-                    0.5 + 0.5 * (PI * d).cos()
-                })
-                .collect()
-        };
-        let norm = |w: &[f32]| (2.0 / w.iter().sum::<f32>()).powi(2);
-        let (even, skewed) = (window(0.5), window(0.875));
-        Self {
-            size,
-            even_norm: norm(&even),
-            skewed_norm: norm(&skewed),
-            even,
-            skewed,
-            map: BandMap::new(size, sample_rate),
-            time: vec![0.0; size],
-            spec: fft.make_output_vec(),
-            scratch: fft.make_scratch_vec(),
-            fft,
-        }
-    }
-
-    /// Band powers of `x`, or of a channel of the mid/side pair made from two inputs.
-    fn measure(&mut self, a: &[f32], other: Option<(&[f32], usize)>, skewed: bool, out: &mut Bands) {
-        let (w, norm) = if skewed { (&self.skewed, self.skewed_norm) } else { (&self.even, self.even_norm) };
-        match other {
-            None => {
-                for ((t, x), w) in self.time.iter_mut().zip(a).zip(w) {
-                    *t = x * w;
-                }
-            }
-            Some((b, side)) => {
-                for (((t, x), y), w) in self.time.iter_mut().zip(a).zip(b).zip(w) {
-                    let (m, s) = rotate(*x, *y);
-                    *t = w * if side == 1 { s } else { m };
-                }
-            }
-        }
-        let _ = self.fft.process_with_scratch(&mut self.time, &mut self.spec, &mut self.scratch);
-        self.map.apply(&self.spec, norm, out);
-    }
-}
-
-#[derive(Default, Clone, Copy)]
-struct KMeter {
-    states: [[BiquadState; 2]; 2],
-    power: f64,
-}
-
 /// A node's listening filter.
 #[derive(Default)]
 struct Listen {
@@ -218,10 +98,7 @@ struct Listen {
 pub struct Smoother {
     sample_rate: f32,
     scale: usize,
-    long: Window,
-    short: Window,
-    /// Crossfade from the long to the short window, per band.
-    blend: Bands,
+    analyzer: Analyzer,
     heard: [History; 2],
     curve: DepthCurve,
     shape: Shape,
@@ -264,16 +141,13 @@ pub struct Smoother {
 
 impl Smoother {
     pub fn new(sample_rate: f32) -> Self {
-        let scale = ((sample_rate / 50_000.0).ceil().max(1.0) as usize).next_power_of_two();
+        let scale = scale_for(sample_rate);
         let taps = TAPS * scale;
         let most = (TAPS / 2 + LONG / 2) * scale;
-        let hz = |b| band_hz(b);
         let mut s = Self {
             sample_rate,
             scale,
-            long: Window::new(LONG * scale, sample_rate),
-            short: Window::new(SHORT * scale, sample_rate),
-            blend: std::array::from_fn(|b| ((hz(b) / 1200.0).log2() / 1.6).clamp(0.0, 1.0)),
+            analyzer: Analyzer::new(sample_rate),
             heard: std::array::from_fn(|_| History::new(LONG * scale)),
             curve: DepthCurve::new(sample_rate as f64),
             shape: Shape::default(),
@@ -427,14 +301,8 @@ impl Smoother {
             let (listen, listen_delta) = (self.listening.next(step), self.listening_delta.next(step));
             let key_listen = self.key_listening.next(step);
             if s.auto_gain {
-                for (m, v) in [(&mut self.k_dry, &dry), (&mut self.k_wet, &wet)] {
-                    let mut p = 0.0;
-                    for (st, x) in m.states.iter_mut().zip(v) {
-                        let y = st[0].process(&self.k_filter[0], *x as f64);
-                        p += st[1].process(&self.k_filter[1], y).powi(2);
-                    }
-                    m.power += (p - m.power) * k_step;
-                }
+                self.k_dry.push(&self.k_filter, dry, k_step);
+                self.k_wet.push(&self.k_filter, wet, k_step);
             }
             let gain = self.trim * self.auto_gain;
             let mut y = [0.0; 2];
@@ -474,12 +342,7 @@ impl Smoother {
     fn hop(&mut self, s: &Settings, stereo: bool, frozen: &FrozenCurve) {
         self.hops += 1;
         let (low, linear) = self.layout;
-        let quality = if low { Quality::Normal } else { s.quality };
-        self.hop = self.scale * MAX_HOP / match quality {
-            Quality::Normal => 1,
-            Quality::High => 2,
-            Quality::Ultra => 4,
-        };
+        self.hop = hop_len(if low { Quality::Normal } else { s.quality }, self.scale);
         let hop_s = self.hop as f32 / self.sample_rate;
         let channels = if stereo { 2 } else { 1 };
         if s.mid_side != self.mid_side {
@@ -497,35 +360,7 @@ impl Smoother {
         // Power per band and channel
         let mut power = [[0.0; BANDS]; 2];
         let mut quick = [[0.0; BANDS]; 2];
-        let ms = stereo && self.mid_side;
-        let (long, short) = (self.long.size, self.short.size);
-        // The end of the short window: centered a little ahead of the audio being filtered
-        let end = if low { long } else { long / 2 + (LOOK_AHEAD + SHORT / 2) * self.scale };
-        for c in 0..channels {
-            let own = self.heard[c].all();
-            let (a, b) = (self.heard[0].all(), self.heard[1].all());
-            let mut p = [0.0; BANDS];
-            if ms {
-                self.long.measure(a, Some((b, c)), low, &mut p);
-                self.short.measure(&a[end - short..end], Some((&b[end - short..end], c)), low, &mut quick[c]);
-            } else {
-                self.long.measure(own, None, low, &mut p);
-                self.short.measure(&own[end - short..end], None, low, &mut quick[c]);
-            }
-            for b in 0..BANDS {
-                power[c][b] = p[b] + (quick[c][b] - p[b]) * self.blend[b];
-            }
-        }
-        if stereo && s.link > 0.0 {
-            for v in [&mut power, &mut quick] {
-                let [a, b] = v;
-                for (x, y) in a.iter_mut().zip(b.iter_mut()) {
-                    let m = 0.5 * (*x + *y);
-                    *x += (m - *x) * s.link;
-                    *y += (m - *y) * s.link;
-                }
-            }
-        }
+        self.analyzer.measure(&self.heard, stereo, stereo && self.mid_side, low, s.link, &mut power, &mut quick);
 
         let focus = if stereo { focus_gains(s.focus) } else { [1.0; 2] };
         let harmonics = self.pitch.map(|f| (f, s.protect_harmonics * self.pitch_trust));

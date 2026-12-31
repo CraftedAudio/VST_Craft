@@ -5,7 +5,7 @@
 //! mouse wheel to nudge, double-click to type a value, Ctrl/Cmd+click to reset to the default.
 
 use crate::theme::{self, mix, with_alpha};
-use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, Vec2};
+use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Mesh, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, Vec2};
 use nice_plug::prelude::*;
 use std::f32::consts::PI;
 
@@ -267,4 +267,38 @@ pub fn toggle(ui: &mut Ui, rect: Rect, setter: &ParamSetter, p: &BoolParam, text
         set(setter, p, !p.value());
     }
     resp.clicked()
+}
+
+/// A small padlock that is closed when `locked`.
+pub fn lock(ui: &mut Ui, rect: Rect, id: &str, locked: &mut bool, tip: Option<&str>, s: f32) {
+    let resp = with_tip(ui.interact(rect, ui.scope_id().with(id), Sense::click()), tip);
+    if resp.clicked() {
+        *locked = !*locked;
+    }
+    let ink = if *locked { theme::LEAF_TEXT } else if resp.hovered() { theme::MUTED } else { theme::FAINT };
+    let c = rect.center() + vec2(0.0, 2.0 * s);
+    let painter = ui.painter();
+    painter.rect_filled(Rect::from_center_size(c + vec2(0.0, 2.0 * s), vec2(10.0, 7.5) * s), 1.5 * s, ink);
+    let dx = if *locked { 0.0 } else { 3.5 * s };
+    let bow: Vec<Pos2> = (0..=10)
+        .map(|i| {
+            let a = PI * (1.0 + i as f32 / 10.0);
+            c + vec2(dx, -2.0 * s) + vec2(a.cos() * 3.2, a.sin() * 4.2) * s
+        })
+        .collect();
+    painter.add(Shape::line(bow, Stroke::new(1.6 * s, ink)));
+}
+
+/// Fills between two lines that share their x positions.
+pub fn fill(painter: &Painter, a: &[Pos2], b: &[Pos2], color: Color32) {
+    let mut mesh = Mesh::default();
+    for (p, q) in a.iter().zip(b) {
+        mesh.colored_vertex(*p, color);
+        mesh.colored_vertex(*q, color);
+    }
+    for i in 0..a.len().saturating_sub(1) as u32 {
+        mesh.add_triangle(2 * i, 2 * i + 1, 2 * i + 2);
+        mesh.add_triangle(2 * i + 1, 2 * i + 3, 2 * i + 2);
+    }
+    painter.add(Shape::mesh(mesh));
 }

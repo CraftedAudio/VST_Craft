@@ -5,4 +5,4 @@ clap_prefix = "com.birchsound"
 # Start of every VST3 class ID (16 bytes in total; the rest is generated from the plugin name)
 vst3_prefix = "BirchSnd"
 # Shown by the installer (release manifest.json)
-description = "Spectral mixing tools: adaptive resonance suppression"
+description = "Spectral mixing tools: adaptive resonance suppression and tone shaping"

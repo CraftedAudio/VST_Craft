@@ -11,7 +11,7 @@ use birchsound_kit::theme;
 use birchsound_kit::widgets::{self, Knob};
 use craft_gui::history::History;
 use craft_gui::presets::{PresetBrowser, PresetColors};
-use egui::{pos2, vec2, Align, Align2, FontId, Layout, Pos2, Rect, Sense, Shape, Stroke, Ui, UiBuilder, Vec2};
+use egui::{pos2, vec2, Align, Align2, FontId, Layout, Rect, Sense, Shape, Stroke, Ui, UiBuilder, Vec2};
 use nice_plug::context::gui::GuiContext;
 use nice_plug::prelude::*;
 use nice_plug_egui::resizable_window::ResizableWindow;
@@ -405,14 +405,14 @@ impl SmootherEditor {
         let low = p.low_latency.value() || everywhere;
         let latency = self.shared.latency.load(Ordering::Relaxed) as f32 / self.shared.sample_rate.load(Ordering::Relaxed).max(1.0) * 1000.0;
         widgets::label(ui, right(12.0, 50.0).right_center(), Align2::RIGHT_CENTER, &format!("{latency:.1} ms"), 11.0 * s, theme::MUTED);
-        lock(ui, right(64.0, 18.0), "lock_latency", &mut view.lock_latency, s);
+        widgets::lock(ui, right(64.0, 18.0), "lock_latency", &mut view.lock_latency, tip(tips::LOCK), s);
         if everywhere {
             let b = widgets::button(ui, right(84.0, 84.0), "low_all", "Low Latency", true, true, theme::LEAF_TEXT, s);
             widgets::with_tip(b, tip("On for every Smoother: see Settings"));
         } else {
             widgets::toggle(ui, right(84.0, 84.0), &setter, &p.low_latency, "Low Latency", true, theme::LEAF_TEXT, tip(tips::LOW_LATENCY), s);
         }
-        lock(ui, right(176.0, 18.0), "lock_quality", &mut view.lock_quality, s);
+        widgets::lock(ui, right(176.0, 18.0), "lock_quality", &mut view.lock_quality, tip(tips::LOCK), s);
         widgets::toggle(ui, right(196.0, 58.0), &setter, &p.linear_phase, "Linear", !low, theme::LEAF_TEXT, tip(tips::LINEAR), s);
         let names = ["Normal", "High", "Ultra"];
         let current = if low { 0 } else { p.quality.value().to_index() };
@@ -426,26 +426,6 @@ impl SmootherEditor {
         });
         widgets::with_tip(quality, tip(tips::QUALITY));
     }
-}
-
-/// A small padlock that is closed when `locked`.
-fn lock(ui: &mut Ui, rect: Rect, id: &str, locked: &mut bool, s: f32) {
-    let resp = widgets::with_tip(ui.interact(rect, ui.scope_id().with(id), Sense::click()), tip(tips::LOCK));
-    if resp.clicked() {
-        *locked = !*locked;
-    }
-    let ink = if *locked { theme::LEAF_TEXT } else if resp.hovered() { theme::MUTED } else { theme::FAINT };
-    let c = rect.center() + vec2(0.0, 2.0 * s);
-    let painter = ui.painter();
-    painter.rect_filled(Rect::from_center_size(c + vec2(0.0, 2.0 * s), vec2(10.0, 7.5) * s), 1.5 * s, ink);
-    let dx = if *locked { 0.0 } else { 3.5 * s };
-    let bow: Vec<Pos2> = (0..=10)
-        .map(|i| {
-            let a = std::f32::consts::PI * (1.0 + i as f32 / 10.0);
-            c + vec2(dx, -2.0 * s) + vec2(a.cos() * 3.2, a.sin() * 4.2) * s
-        })
-        .collect();
-    painter.add(Shape::line(bow, Stroke::new(1.6 * s, ink)));
 }
 
 fn settings_menu(button: &egui::Response) {

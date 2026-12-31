@@ -1,4 +1,5 @@
 use super::*;
+use std::f32::consts::PI;
 use crate::grid::{band_at, sample};
 use craft_dsp::filter::{BandDesign, Shape as FilterShape};
 
