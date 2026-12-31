@@ -1,0 +1,13 @@
+[package]
+name = "birchsound_dsp"
+description = "birchsound signal processing: adaptive resonance suppression"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+craft_dsp = { workspace = true }
+realfft = { workspace = true }
+atomic_float = { workspace = true }

@@ -34,7 +34,7 @@ on:
         description: Suites to build
         type: choice
         default: all
-        options: [all, aldebaran, audiocrew, breakers, fantastic, folkvang, nucleon]
+        options: [all, aldebaran, audiocrew, birchsound, breakers, fantastic, folkvang, nucleon]
       draft_release:
         description: Create a draft release (off = test build, zips on the run page only)
         type: boolean

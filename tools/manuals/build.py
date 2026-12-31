@@ -165,6 +165,21 @@ SUITES = {
         "icon": IMAGES / "Audio Crew" / "Audio Crew Logo Set-png" / "Icon mark.png",
         "plugins_dir": ROOT / "suites" / "audiocrew" / "plugins",
     },
+    "birchsound": {
+        "name": "birchsound",
+        "folder": "birchsound",
+        "documents": "birchsound",
+        # The logo's dark forest green, its leaf green (deep enough for text on paper) and bark
+        "dark": colors.HexColor("#22322B"),
+        "accent": colors.HexColor("#44751F"),
+        "gold": colors.HexColor("#B8703C"),
+        "logo_dark": IMAGES / "birchsound" / "birchsound Logo Set-png" / "Primary logo — dark.png",
+        # The logo files have wide margins: crop to the logo on the cover
+        "trim_logo": True,
+        "logo_light": IMAGES / "birchsound" / "birchsound Logo Set-png" / "Primary logo — light.png",
+        "icon": IMAGES / "birchsound" / "birchsound Logo Set-png" / "Icon mark.png",
+        "plugins_dir": ROOT / "suites" / "birchsound" / "plugins",
+    },
 }
 
 SERIES = {

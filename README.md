@@ -78,6 +78,14 @@ Creative rhythm effects: a shaped multi-effect, tape-style half-speed and tape s
 <tr><td width="50%" align="center"><a href="tools/manuals/screens/soundsculptor_hero.png"><img src="tools/manuals/screens/soundsculptor_hero.png" alt="SoundSculptor"></a><br><b>SoundSculptor</b>: Shaped multi-effect</td><td width="50%" align="center"><a href="tools/manuals/screens/powerdown_hero.png"><img src="tools/manuals/screens/powerdown_hero.png" alt="PowerDown"></a><br><b>PowerDown</b>: Tape stops and backspins</td></tr>
 </table>
 
+### birchsound
+
+Spectral mixing tools, starting with an adaptive resonance suppressor.
+
+<table>
+<tr><td width="100%" align="center"><a href="tools/manuals/screens/smoother_hero.png"><img src="tools/manuals/screens/smoother_hero.png" alt="Smoother"></a><br><b>Smoother</b>: Adaptive resonance suppressor</td></tr>
+</table>
+
 ## Suites
 
 | Suite | Screenshot | Plugin | Description |
@@ -140,6 +148,7 @@ Creative rhythm effects: a shaped multi-effect, tape-style half-speed and tape s
 | [**Audio Crew**](suites/audiocrew/README.md) | <a href="tools/manuals/screens/soundsculptor_hero.png"><img src="tools/manuals/screens/soundsculptor_hero.png" alt="SoundSculptor" width="360"></a> | [**SoundSculptor**](suites/audiocrew/plugins/soundsculptor) | Shaped multi-effect: twelve effects and two tools in a chain, moved by drawn waves and by the music, in up to three bands |
 |  | <a href="tools/manuals/screens/dragtime_hero.png"><img src="tools/manuals/screens/dragtime_hero.png" alt="DragTime" width="360"></a> | [**DragTime**](suites/audiocrew/plugins/dragtime) | Tape-style slowdown: half-speed, third-speed and slower, locked to the song |
 |  | <a href="tools/manuals/screens/powerdown_hero.png"><img src="tools/manuals/screens/powerdown_hero.png" alt="PowerDown" width="360"></a> | [**PowerDown**](suites/audiocrew/plugins/powerdown) | Tape stops, dives, stutters and backspins in time with the song |
+| [**birchsound**](suites/birchsound/README.md) | <a href="tools/manuals/screens/smoother_hero.png"><img src="tools/manuals/screens/smoother_hero.png" alt="Smoother" width="360"></a> | [**Smoother**](suites/birchsound/plugins/smoother) | Adaptive resonance suppressor: finds ringing, harsh and boomy frequencies as they come and go and cuts only those, with eight nodes, harmonic and transient protection, Learn and Freeze, and a no-latency mode |
 
 ## Layout
 
@@ -255,4 +264,4 @@ The patched crates in `vendor/` keep their own licenses: baseview and egui-basev
 
 ### Brand names and logos
 
-The licenses above cover the source code only. They do not cover the brand names (Crafted Audio, VST_Craft, Breakers Audio, FantasticPlugins, Nucleon Audio, Aldebaran Audio, Folkvang Audio, Audio Crew and the plugin names) or the logos and brand art: the files in `manuals/images/` and in the suites' `art/` folders, and the logos the editors draw. All rights to them are reserved. You may build and use the plugins as they are, but if you distribute modified versions, replace the names and logos with your own.
+The licenses above cover the source code only. They do not cover the brand names (Crafted Audio, VST_Craft, Breakers Audio, FantasticPlugins, Nucleon Audio, Aldebaran Audio, Folkvang Audio, Audio Crew, birchsound and the plugin names) or the logos and brand art: the files in `manuals/images/` and in the suites' `art/` folders, and the logos the editors draw. All rights to them are reserved. You may build and use the plugins as they are, but if you distribute modified versions, replace the names and logos with your own.

@@ -20,7 +20,7 @@ adds the asset.
 | Path | What | Owner | Licence |
 |---|---|---|---|
 | `manuals/images/` | Suite, series and project logos, README header | Crafted Audio (the maintainer) | All rights reserved |
-| `suites/audiocrew/crates/audiocrew_kit/art/`, `suites/folkvang/crates/folkvang_kit/art/` | Suite marks embedded in the plugins (`include_bytes!`) | Crafted Audio (the maintainer) | All rights reserved |
+| `suites/audiocrew/crates/audiocrew_kit/art/`, `suites/birchsound/crates/birchsound_kit/art/`, `suites/folkvang/crates/folkvang_kit/art/` | Suite marks embedded in the plugins (`include_bytes!`) | Crafted Audio (the maintainer) | All rights reserved |
 
 Forks should remove these and use their own.
 

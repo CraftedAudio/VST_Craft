@@ -175,3 +175,6 @@ name = "PowerDown"
 
 [s_effects]
 name = "S-Effects"
+
+[smoother]
+name = "Smoother"

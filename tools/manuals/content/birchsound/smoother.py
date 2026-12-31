@@ -1,0 +1,270 @@
+HEADER = (0.0, 0.0, 1.0, 0.072)
+MAIN = (0.0, 0.075, 0.186, 0.93)
+SIDE = (0.188, 0.07, 0.312, 0.93)
+GRAPH = (0.312, 0.07, 1.0, 0.93)
+PANEL = (0.342, 0.765, 0.965, 0.915)
+BOTTOM = (0.0, 0.93, 1.0, 1.0)
+
+MANUAL = {
+    "name": "Smoother",
+    "suite": "birchsound",
+    "subtitle": "Adaptive Resonance Suppressor",
+    "cover": "smoother_hero.png",
+    "tagline": "Finds the frequencies that ring, whistle or build up, and turns down only those, only while they stick out.",
+    "welcome": [
+        "Thank you for choosing Smoother, the first plugin from birchsound. It listens to your track, finds resonances as they come and go, and cuts each one by as much as it needs. Harsh vocals, boomy guitars, ringing drums and hard mixes calm down without the dullness of a fixed EQ cut.",
+        "The Quick Start gets you going in a minute. The chapters after it explain every control, the graph and its nodes, and the ways to protect a sound's harmonics and attack.",
+    ],
+    "intro": [
+        "Smoother measures the spectrum many times a second and compares each frequency with its surroundings. Where one stands out, it makes a cut of matching depth and width, and takes it away again when the resonance has gone. Everything else passes unchanged.",
+        "You decide how strongly it works (**Depth**), how narrow the cuts are (**Detail**) and how quickly they come and go (**Attack** and **Release**). Up to eight **nodes** on the graph make it work harder in one range and less, or not at all, in another.",
+        "A change made by Smoother is always a cut. When it's working well you hardly notice it until you bypass it, so the **Delta** button, which plays only what is being removed, is the best way to hear what it does.",
+    ],
+    "unique_title": "What Makes It Different",
+    "unique": [
+        ("Two modes", "Soft works on the balance of the sound at any level; Hard works above a threshold and is firmer."),
+        ("Eight nodes", "Shape where and how strongly it works, with eight shapes and a stereo focus per node."),
+        ("Max Cut per range", "Limit the deepest cut overall and separately for each node."),
+        ("Protect Harmonics", "Follows the note being played or sung and leaves its harmonics alone unless one rings."),
+        ("Protect Transients", "Eases off for a moment on every hit, so drums and plucks keep their punch."),
+        ("Learn and Freeze", "Turns the average of a passage into a fixed curve that no longer moves."),
+        ("Auto Gain", "Makes up the loudness lost to the cuts, for a fair comparison."),
+        ("No-latency mode", "Adds no latency at all, at any sample rate, for recording and live use."),
+    ],
+    "quickstart": [
+        "Insert Smoother on a track and play a passage where the problem is heard.",
+        "Turn **Depth** up until the harshness or boom calms down. The green shapes below the center line show the cuts as they happen.",
+        "Click **Delta** to hear only what is removed. You should hear whistles, rings and build-ups. If you hear whole words or notes, lower Depth. Click Delta again to go back.",
+        "Set **Detail**: low for broad build-ups, high for single ringing notes.",
+        "**Double-click the graph** to add a node where the trouble is, and drag it up. Drag a node down where Smoother should do less.",
+        "Compare with **Bypass**. Turn on **Auto Gain** first if the level drop makes that hard to judge.",
+    ],
+    "quickstart_tips": [
+        "Start from a preset: they're sorted by source, and each one places its nodes where that source usually needs them.",
+        "Set too high, every reduction sounds dull. Find the point where it's clearly too much, then go back by a third.",
+    ],
+    "overview": {
+        "image": "smoother_hero.png",
+        "text": ["The main controls are on the left, the finer ones in the side panel next to them. The graph shows the sound, the cuts and the nodes; the panel at its bottom belongs to the selected node. Monitoring, levels and processing quality are along the bottom."],
+        "callouts": [
+            (1, 0.034, 0.168, "Mode", "Soft or Hard."),
+            (2, 0.022, 0.26, "Depth", "How strong the cuts are."),
+            (3, 0.062, 0.6, "Detail", "Broad or narrow cuts."),
+            (4, 0.014, 0.785, "Attack, Release", "How quickly cuts move."),
+            (5, 0.2, 0.096, "Stereo", "L/R or M/S, Link, Focus."),
+            (6, 0.2, 0.318, "Tilt", "Detail and speed for lows and highs."),
+            (7, 0.2, 0.558, "Scale", "Max Cut and Wet Trim."),
+            (8, 0.2, 0.732, "Protect", "Harmonics and Transients."),
+            (9, 0.7, 0.44, "Depth curve", "Drawn by the nodes."),
+            (10, 0.63, 0.68, "Cuts", "The reduction right now."),
+            (11, 0.94, 0.79, "Node panel", "Settings of the selected node."),
+            (12, 0.02, 0.982, "Bypass, Delta", "Compare, or hear the cuts."),
+            (13, 0.158, 0.982, "Learn, Freeze", "Hold an average curve."),
+            (14, 0.3, 0.982, "Levels", "Auto Gain, Mix, Out."),
+            (15, 0.68, 0.982, "Processing", "Quality, phase and latency."),
+            (16, 0.8, 0.015, "Side Chain", "React to another track."),
+        ],
+    },
+    "sections": [
+        {
+            "title": "The Main Controls",
+            "lead": "What counts as a resonance, and what happens to it.",
+            "blocks": [
+                ("img", {"image": "smoother_hero.png", "crop": MAIN, "max_height": 4.2, "width": 0.3}),
+                ("kv", [
+                    ("Soft", "Looks for peaks relative to their surroundings. Turning the input up or down changes nothing, so quiet and loud passages are treated alike. The cleaner and more stable of the two, and the place to start."),
+                    ("Hard", "Acts only on peaks above a threshold, and Depth sets that threshold: more Depth, lower threshold. The result depends on the input level, as with a compressor. Loud moments get firmer control and quiet ones are left alone."),
+                    ("Depth", "How strongly resonances are reduced, from 0 (nothing) to 10. It isn't a number of decibels: a resonance that sticks out further gets a deeper cut. The graph shows the real reduction."),
+                    ("Detail", "How narrow the cuts are. Low settings make broad, gentle cuts for build-ups such as boxiness. High settings make narrow cuts that remove a single ringing note and leave its neighbors in place."),
+                    ("Attack", "How quickly a cut appears. Higher settings let more of each attack through and sound more natural; lower ones catch short sounds such as sibilance. High frequencies are always handled faster than low ones at the same setting."),
+                    ("Release", "How quickly a cut goes away once the resonance has ended. Short settings follow the sound closely; long ones are steadier."),
+                ]),
+                ("note", "Fast Attack and Release together with a high Depth make the cuts flutter, which can sound watery. Slow them down first if you hear that."),
+            ],
+        },
+        {
+            "title": "The Graph",
+            "lead": "The sound, the cuts and the depth curve in one picture.",
+            "blocks": [
+                ("img", {"image": "smoother_hero.png", "crop": GRAPH, "max_height": 3.6}),
+                ("p", [
+                    "The **green shapes** hanging from the center line are the cuts being made right now, on the scale at the lower right. The deepest one is written in the upper left corner. Click the scale button in the upper right corner to choose another range.",
+                    "The gray **spectrum** behind them is the sound as Smoother measures it: the filled area is the input, the line on it is the sound after the cuts. The Spectrum button hides it. While the side chain is in use, it shows the side chain.",
+                    "The dark line is the **depth curve**, made by the nodes. Where it is above the center, Smoother works harder than Depth says; where it is below, less. Without nodes the line is flat. The shaded area at the bottom marks cuts that Max Cut doesn't allow.",
+                    "With **Link** below 100 %, the two channels are drawn separately: green for left or mid, orange for right or side.",
+                ]),
+            ],
+        },
+        {
+            "title": "Nodes",
+            "lead": "Aim the processing at the ranges that need it.",
+            "blocks": [
+                ("img", {"image": "smoother_hero.png", "crop": PANEL, "max_height": 1.6}),
+                ("p", ["A node doesn't change the tone of the sound as an EQ band would. It changes how strongly resonances are reduced in its range. Double-click the graph to add one, or right-click to choose its shape first. There are eight."]),
+                ("h", "Shapes"),
+                ("kv", [
+                    ("Low Cut, High Cut", "Nothing is processed below, or above, the node. **Slope** sets how sharply that range ends, from 6 to 72 dB per octave."),
+                    ("Low Shelf, High Shelf", "More or less depth for everything below, or above, the node."),
+                    ("Bell", "More or less depth around the node."),
+                    ("Band Pass", "Processes only the range around the node and leaves the rest alone."),
+                    ("Band Reject", "Leaves the range around the node alone and processes the rest."),
+                    ("Tilt", "More depth on one side of the node, less on the other."),
+                ]),
+                ("h", "The Node Panel"),
+                ("kv", [
+                    ("On", "Turns the node's effect on or off without deleting it."),
+                    ("Listen", "Plays the node's range on its own: what is being removed there or, if you change that in Settings, the sound itself."),
+                    ("Delete", "Removes the node."),
+                    ("Freq", "The node's frequency, 20 Hz to 20 kHz."),
+                    ("Depth", "How much stronger or weaker the processing is there, up to 15 dB either way. The cut shapes and Band Reject don't use it."),
+                    ("Q / Slope", "The width of the node, or the slope of a Low Cut or High Cut."),
+                    ("Focus", "Which channel the node applies to: down for left or mid, up for right or side."),
+                    ("Max Cut", "The deepest cut allowed in the node's range. Turned all the way up, it's off."),
+                ]),
+                ("h", "Mouse and Keyboard"),
+                ("kv", [
+                    ("Double-click", "On the graph: adds a node (a Low Cut at the far left, a High Cut at the far right). With **Ctrl** it adds a Band Pass. On a node: turns it on or off."),
+                    ("Drag a node", "Changes frequency and depth. Hold **Shift** for fine steps, or **Ctrl** to change Q with the vertical movement."),
+                    ("Mouse wheel", "Over a node: changes its Q or slope. With **Ctrl**: its Focus."),
+                    ("Drag on empty space", "Selects several nodes, which then move together. **Shift** + click adds or removes one."),
+                    ("Right-click", "Shapes, on/off and delete."),
+                    ("Delete", "Removes the selected nodes, if your host passes the key on."),
+                ]),
+            ],
+        },
+        {
+            "title": "The Side Panel",
+            "lead": "Stereo, different settings for lows and highs, limits and protection.",
+            "blocks": [
+                ("img", {"image": "smoother_stereo.png", "crop": SIDE, "max_height": 4.4, "width": 0.24}),
+                ("p", ["Click the arrow on the panel's edge to fold it away. Small lights then show which of its sections have been changed."]),
+                ("h", "Stereo"),
+                ("kv", [
+                    ("L/R, M/S", "Works on the left and right channels, or on the middle and the sides of the image."),
+                    ("Link", "At 100 % both channels get the same cuts, which keeps the image still. At 0 % each channel is handled on its own. In between, both are blended."),
+                    ("Focus", "Moves the processing toward one channel: down for left or mid, up for right or side."),
+                ]),
+                ("h", "Tilt"),
+                ("p", ["Each of **Detail**, **Attack** and **Release** has two values: the left one changes the setting for the lows (below about 500 Hz), the right one for the highs (above about 2 kHz). For example, a slower Attack in the lows keeps the thump of a bass while the highs are still caught quickly."]),
+                ("h", "Scale"),
+                ("kv", [
+                    ("Max Cut", "The deepest cut allowed anywhere. A Max Cut of 2 to 3 dB makes Smoother safe on a whole mix."),
+                    ("Wet Trim", "The level of the processed sound before it's mixed with the dry sound."),
+                ]),
+                ("h", "Protect"),
+                ("kv", [
+                    ("Harmonics", "The harmonics of a note are peaks too, and a deep setting would thin them out. With this up, Smoother follows the note, compares each harmonic with the ones beside it, and cuts it only if it sticks out from them. The note it hears is shown above the value. Made for one voice or instrument at a time; on chords and full mixes it has little or no effect."),
+                    ("Transients", "Eases the cuts off for a moment on every hit, then lets them return. Raise it when drums or plucked strings lose their edge."),
+                ]),
+            ],
+        },
+        {
+            "title": "Stereo and Mid/Side in Practice",
+            "lead": "Treat the middle and the sides differently.",
+            "blocks": [
+                ("img", {"image": "smoother_stereo.png", "crop": GRAPH, "max_height": 3.4}),
+                ("p", [
+                    "In this picture the plugin works in M/S with Link at 0 %, and node 2 has its Focus toward the sides. The green cuts are those of the middle, the orange ones those of the sides, and each channel has its own depth curve. The side cuts stop at 6 dB because node 2 has a Max Cut.",
+                    "Use this for cymbals or wide guitars that ring at the edges of a mix while the vocal in the middle should stay as it is.",
+                ]),
+                ("note", "Unlinked cuts can shift the image a little. If you hear that, raise Link, or turn on Linear."),
+            ],
+        },
+        {
+            "title": "Learn and Freeze",
+            "lead": "From moving cuts to a fixed curve.",
+            "blocks": [
+                ("img", {"image": "smoother_frozen.png", "crop": GRAPH, "max_height": 3.4}),
+                ("p", [
+                    "Some resonances never move: a room, a guitar's body, a microphone. For those a fixed curve is the more natural choice. Click **Learn**, play a typical passage of a few seconds or more, and click again. The average of the cuts becomes a fixed curve, and **Freeze** turns on. A frozen curve is drawn in blue.",
+                    "While frozen, **Depth** scales the curve, and Max Cut, Mix, Wet Trim and the output still work. The controls that only affect detection are dimmed, and moving a node no longer changes the curve, apart from its Max Cut. Turn Freeze off to return to moving cuts. The learned curve is saved with your project, but not in presets.",
+                ]),
+            ],
+        },
+        {
+            "title": "Levels, Quality and Latency",
+            "lead": "The bottom bar.",
+            "blocks": [
+                ("img", {"image": "smoother_hero.png", "crop": BOTTOM, "max_height": 0.7}),
+                ("kv", [
+                    ("Bypass", "Plays the unprocessed sound, lined up in time and without clicks."),
+                    ("Delta", "Plays only what is being removed."),
+                    ("Auto Gain", "Makes up the loudness lost to the cuts, by up to 12 dB. The button shows how much it's adding."),
+                    ("Mix", "The balance of processed and unprocessed sound. The graph shows the reduction that's left after mixing."),
+                    ("Out", "The final level."),
+                    ("Normal, High, Ultra", "How often the cuts are updated. High and Ultra follow fast sounds more smoothly and use more CPU."),
+                    ("Linear", "Makes the cuts without any phase shift. Useful on a parallel track or with unlinked mid/side; it adds latency."),
+                    ("Low Latency", "Removes the latency completely. The cuts react a little later, and Quality and Linear aren't available."),
+                ]),
+                ("p", ["The lock beside Linear and the one beside Low Latency keep those settings as they are when you load a preset. The number at the far right is the current latency; your host makes up for it on its own."]),
+            ],
+        },
+        {
+            "title": "Side Chain",
+            "lead": "Let one track decide what is cut from another.",
+            "blocks": [
+                ("p", [
+                    "Turn on **Side Chain** and route another track to Smoother's side chain input in your host. Smoother then looks for peaks in that track and cuts them from this one. With a vocal in the side chain of a guitar or synth bus, the music steps back exactly where the voice is, and only while it sings.",
+                    "**Listen** plays the side chain input, to check the routing. Start from the preset Make Room for the Vocal.",
+                ]),
+            ],
+        },
+        {
+            "title": "Settings",
+            "lead": "Choices that apply to every Smoother in your projects.",
+            "blocks": [
+                ("img", {"image": "smoother_settings.png", "crop": (0.655, 0.0, 1.0, 0.37), "max_height": 2.4, "width": 0.55}),
+                ("kv", [
+                    ("Show tooltips", "Explanations when you hold the pointer over a control."),
+                    ("Use Ultra quality when rendering", "Works at Ultra while your host exports, whatever Quality is set to."),
+                    ("Low latency everywhere", "Puts every Smoother in low latency mode at once, for example while recording."),
+                    ("Listen to a node while dragging it", "Plays only the node's range as long as you drag it."),
+                    ("Listening to a node plays what it removes", "On: the removed sound. Off: the sound itself in that range."),
+                    ("Show the frequency at the mouse pointer", "A readout on the graph."),
+                ]),
+            ],
+        },
+    ],
+    "presets_lead": ["Presets hold every setting except Bypass, Delta, Freeze and the side chain Listen button. They're starting points: set Depth for your own track after loading one."],
+    "presets_count": "{name} comes with {total} factory presets: a starting point, and folders for vocals, instruments, drums, mixes and sound design.",
+    "tips": [
+        ("Listen to Delta", ["If the removed sound is pleasant to listen to, you're removing too much. It should be mostly whistles, rings and hiss."]),
+        ("Aim before you push", ["One node raised where the problem is, with a moderate Depth, sounds more natural than a high Depth everywhere."]),
+        ("Vocals", ["Set Protect Harmonics to 30 to 50 % so the voice keeps its body, and let a node between 2 and 5 kHz do the work."]),
+        ("Cymbals and overheads", ["High Detail with slower Attack and Release: the rings are steady, so the cuts can be too."]),
+        ("Mix bus", ["Low Depth, low Detail, and a Max Cut of 2 to 3 dB. You should miss it when it's bypassed, not hear it working."]),
+        ("Before or after a compressor", ["Before it, resonances no longer trigger the compressor. After it, Smoother catches what the compressor brought up. Try both."]),
+    ],
+    "toolbar_title": "Top Bar, Presets and Files",
+    "toolbar_intro": ["The top bar holds Undo, Redo, A/B, the presets, the side chain and the settings."],
+    "toolbar_crop": HEADER,
+    "toolbar_rows": [
+        ("Undo / Redo", "Many steps", "Steps back and forward through your changes, including nodes and preset loads."),
+        ("A/B", "A or B", "Keeps two complete settings and switches between them."),
+        ("Copy", "Click", "Copies the current settings to the other one of A and B."),
+        ("< and >", "Presets", "Step to the previous or next preset."),
+        ("Preset name", "Click", "Opens the preset browser: search, folders, Save As, Save, Delete, Init, Save as Default, Open Folder and Restore Factory. A `*` after the name means you've changed the setting since loading it."),
+        ("Side Chain, Listen", "On/off", "See Side Chain."),
+        ("Settings", "Click", "See Settings."),
+    ],
+    "files_text": [
+        "Presets are stored as small, readable files in your Documents folder, under `birchsound\\Smoother\\Presets`. Each subfolder is a category; type `Folder/Name` in Save As to create one. Factory presets live in the `Factory` folder and can be restored at any time with Restore Factory.",
+        "**Save as Default** stores the current setting as the starting point for new instances; projects saved in your host always restore their own settings.",
+    ],
+    "controls_rows": [
+        ("Drag up or down", "Changes a knob or a value field. Hold **Shift** for fine adjustment."),
+        ("Mouse wheel", "Nudges the control under the pointer; hold **Shift** for finer steps."),
+        ("Double-click a control", "Type a value: `6.3k`, `6k3`, `-3 dB` and `off` (for Max Cut) all work."),
+        ("Ctrl + click", "Resets a control to its default."),
+        ("Hover", "Shows what the control does."),
+    ],
+    "controls_extra": ["The window can be resized from its lower-right corner; everything scales. Each instance remembers its size in your project, and a newly added instance opens at the size you last chose. Double-click the corner to return the window to its default size."],
+    "specs": [
+        ("Formats", "VST3 and CLAP, 64-bit."),
+        ("Channels", "Stereo or mono, with an optional side chain."),
+        ("Nodes", "8, with eight shapes."),
+        ("Latency at 48 kHz", "42.7 ms (2048 samples); 64 ms with Linear; none with Low Latency. About the same time at other sample rates."),
+        ("Sample rates", "44.1 to 192 kHz."),
+        ("CPU", "At 48 kHz, about 2.5 % of one core at Normal, 4 % at High and 8 % at Ultra (a modern desktop processor). About twice that at 96 kHz."),
+    ],
+}

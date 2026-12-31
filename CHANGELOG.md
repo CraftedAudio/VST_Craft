@@ -9,6 +9,10 @@ reconstructed from the tagged history and GitHub Releases.
 
 ### Added
 
+- **birchsound**, a new suite, and its first plugin, **Smoother**: an adaptive resonance suppressor.
+  It finds ringing, harsh and boomy frequencies as they come and go and cuts only those. Soft and
+  Hard modes, eight nodes with their own Max Cut, mid/side, side chain, Protect Harmonics, Protect
+  Transients, Learn and Freeze, Auto Gain, linear phase, and a mode that adds no latency.
 - Exosphere: factory presets for every module, five to eight each, as starting points when you
   build a chain by hand. Open them with **Presets** in a module's header; your own module presets
   are listed below them.
