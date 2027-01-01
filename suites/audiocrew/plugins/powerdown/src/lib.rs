@@ -91,7 +91,7 @@ impl Default for PowerDown {
                 loop_len: AtomicF32::new(0.0),
                 limit: AtomicBool::new(false),
                 latency_ms: AtomicF32::new(0.0),
-                scope: Mutex::new(Scope::default()),
+                scope: craft_dsp::sync::ready_mutex(Scope::default()),
                 repaint: RepaintNotifier::new(),
             }),
             editor_state: editor::default_state(),

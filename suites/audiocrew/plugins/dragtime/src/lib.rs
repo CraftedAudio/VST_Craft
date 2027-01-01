@@ -62,7 +62,7 @@ impl Default for DragTime {
                 amount: AtomicF32::new(1.0),
                 power: AtomicBool::new(true),
                 playing: AtomicBool::new(false),
-                levels: Mutex::new([[0.0; BINS]; 2]),
+                levels: craft_dsp::sync::ready_mutex([[0.0; BINS]; 2]),
                 repaint: RepaintNotifier::new(),
             }),
             editor_state: editor::default_state(),

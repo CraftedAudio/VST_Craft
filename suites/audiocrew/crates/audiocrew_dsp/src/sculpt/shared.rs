@@ -9,6 +9,7 @@ use super::fx::time::TimeBuffers;
 use super::patch::KINDS;
 use atomic_float::AtomicF32;
 use craft_dsp::convolution::ConvolverIr;
+use craft_dsp::sync::ready_mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Mutex;
 
@@ -138,7 +139,7 @@ impl Default for Display {
             selected: AtomicU32::new(255),
             selected_band: AtomicU32::new(1),
             active: AtomicBool::new(false),
-            trace: Mutex::new(Box::default()),
+            trace: ready_mutex(Box::default()),
             phase: Default::default(),
             value: Default::default(),
             wave: Default::default(),
@@ -182,12 +183,12 @@ pub struct Resources {
 impl Default for Resources {
     fn default() -> Self {
         Self {
-            time: Mutex::new(None),
-            echo: Mutex::new(None),
-            noise: Default::default(),
-            unit: Default::default(),
-            ir: Default::default(),
-            garbage: Default::default(),
+            time: ready_mutex(None),
+            echo: ready_mutex(None),
+            noise: std::array::from_fn(|_| ready_mutex(None)),
+            unit: std::array::from_fn(|_| ready_mutex(None)),
+            ir: std::array::from_fn(|_| ready_mutex(None)),
+            garbage: std::array::from_fn(|_| ready_mutex(None)),
             pending: AtomicU32::new(0),
         }
     }

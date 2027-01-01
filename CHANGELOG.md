@@ -32,6 +32,9 @@ reconstructed from the tagged history and GitHub Releases.
 
 ### Fixed
 
+- macOS: B-Pitch, B-Pitch RT, B-LUFS, B-Reverb, G-DrumTrigger, Contour EQ, DragTime, PowerDown,
+  SoundSculptor and Exosphere no longer allocate a little memory on the audio thread the first
+  time they share data with the editor or a background thread.
 - Exosphere: your saved module presets no longer appear in the chain preset browser, where loading
   one emptied the chain. They are still in the module's own **Presets** window.
 - Exosphere: the Retro Compressor's Auto Gain now holds the level at high ratios too; before, it

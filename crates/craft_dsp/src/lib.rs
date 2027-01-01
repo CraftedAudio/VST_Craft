@@ -12,6 +12,7 @@ pub mod oversampling;
 pub mod pitch;
 pub mod pitch_track;
 pub mod psola;
+pub mod sync;
 pub mod tempo;
 pub mod truepeak;
 pub mod units;

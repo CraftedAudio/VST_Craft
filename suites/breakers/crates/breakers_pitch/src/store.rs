@@ -23,7 +23,7 @@ pub struct ScaleStore {
 
 impl ScaleStore {
     pub fn new() -> Self {
-        Self { inner: Arc::new(Inner { state: Mutex::new(ScaleState::default()), version: AtomicU64::new(1) }) }
+        Self { inner: Arc::new(Inner { state: craft_dsp::sync::ready_mutex(ScaleState::default()), version: AtomicU64::new(1) }) }
     }
 
     /// A copy of the settings.

@@ -597,6 +597,7 @@ name = "breakers_pitch"
 version = "0.3.0"
 dependencies = [
  "breakers_kit",
+ "craft_dsp",
  "craft_tune",
  "egui",
  "nice-plug",

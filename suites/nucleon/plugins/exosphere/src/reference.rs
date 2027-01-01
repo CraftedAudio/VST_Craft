@@ -221,7 +221,7 @@ pub struct Player {
 impl Default for Player {
     fn default() -> Self {
         Self {
-            audio: Mutex::new(None),
+            audio: craft_dsp::sync::ready_mutex(None),
             pos: AtomicU64::new(0),
             loop_start: AtomicF32::new(0.0),
             loop_end: AtomicF32::new(0.0),

@@ -120,7 +120,7 @@ impl Default for BLUFS {
         Self {
             params,
             shared: Arc::new(Shared {
-                readings: Mutex::new(Readings::default()),
+                readings: craft_dsp::sync::ready_mutex(Readings::default()),
                 history: History::new(),
                 layout: AtomicUsize::new(2),
                 measuring: AtomicBool::new(false),

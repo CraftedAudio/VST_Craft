@@ -130,7 +130,7 @@ impl LongTermAnalyzer {
 }
 
 fn empty_snapshot() -> Mutex<Snapshot> {
-    Mutex::new(Snapshot {
+    craft_dsp::sync::ready_mutex(Snapshot {
         power: vec![0.0; MATCH_FFT / 2 + 1],
         frames: 0,
         sample_rate: 0.0,

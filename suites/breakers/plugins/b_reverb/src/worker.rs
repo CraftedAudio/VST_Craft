@@ -34,7 +34,7 @@ pub struct Worker {
 
 impl Worker {
     pub fn new(layout: Layout) -> Self {
-        let inner = Arc::new(Inner { request: Mutex::new(None), wake: Condvar::new(), quit: AtomicBool::new(false) });
+        let inner = Arc::new(Inner { request: craft_dsp::sync::ready_mutex(None), wake: craft_dsp::sync::ready_condvar(), quit: AtomicBool::new(false) });
         let (ready_tx, ready) = rtrb::RingBuffer::new(4);
         let (garbage, garbage_rx) = rtrb::RingBuffer::new(64);
         let thread_inner = inner.clone();

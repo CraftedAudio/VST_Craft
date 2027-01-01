@@ -6,6 +6,7 @@
 
 use crate::params::ModuleKind;
 use atomic_float::AtomicF32;
+use craft_dsp::sync::ready_mutex;
 use nice_plug_egui::RepaintNotifier;
 use nucleon_dsp::spectral::DISPLAY_POINTS;
 use rtrb::{Consumer, Producer, RingBuffer};
@@ -224,12 +225,12 @@ impl Shared {
             output: IoMeter::default(),
             gain_match_db: AtomicF32::new(0.0),
             difference: Default::default(),
-            meters: Mutex::new(ModuleMeters::default()),
-            curves: Mutex::new(Curves::default()),
-            match_curves: Mutex::new(MatchCurves::default()),
+            meters: ready_mutex(ModuleMeters::default()),
+            curves: ready_mutex(Curves::default()),
+            match_curves: ready_mutex(MatchCurves::default()),
             match_version: AtomicU32::new(0),
             match_capture: AtomicU8::new(0),
-            match_snapshot: Mutex::new(MatchSnapshot {
+            match_snapshot: ready_mutex(MatchSnapshot {
                 ready: None,
                 power: [vec![0.0; nucleon_dsp::matcheq::ANALYSIS_SIZE / 2 + 1], vec![0.0; nucleon_dsp::matcheq::ANALYSIS_SIZE / 2 + 1]],
             }),
