@@ -1,6 +1,5 @@
-use nice_plug::prelude::*;
 use {{crate}}::{{type}};
 
-fn main() {
-    nice_export_standalone::<{{type}}>();
+fn main() -> std::process::ExitCode {
+    craft_host::run::<{{type}}>()
 }

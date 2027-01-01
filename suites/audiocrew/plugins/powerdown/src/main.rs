@@ -1,6 +1,5 @@
-use nice_plug::prelude::*;
 use powerdown::PowerDown;
 
-fn main() {
-    nice_export_standalone::<PowerDown>();
+fn main() -> std::process::ExitCode {
+    craft_host::run::<PowerDown>()
 }

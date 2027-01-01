@@ -1,6 +1,5 @@
 use contour_eq::ContourEq;
-use nice_plug::prelude::*;
 
-fn main() {
-    nice_export_standalone::<ContourEq>();
+fn main() -> std::process::ExitCode {
+    craft_host::run::<ContourEq>()
 }

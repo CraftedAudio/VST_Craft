@@ -1,6 +1,5 @@
-use nice_plug::prelude::*;
 use s_tame::STame;
 
-fn main() {
-    nice_export_standalone::<STame>();
+fn main() -> std::process::ExitCode {
+    craft_host::run::<STame>()
 }

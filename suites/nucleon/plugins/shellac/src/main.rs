@@ -1,6 +1,5 @@
-use nice_plug::prelude::*;
 use shellac::Shellac;
 
-fn main() {
-    nice_export_standalone::<Shellac>();
+fn main() -> std::process::ExitCode {
+    craft_host::run::<Shellac>()
 }

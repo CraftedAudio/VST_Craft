@@ -6,8 +6,8 @@ sharing tested DSP, editor infrastructure and suite identity. This document expl
 boundaries and the reasons for them. For day-to-day commands and working rules, see
 [AGENTS.md](AGENTS.md); for product and installation information, see [README.md](README.md).
 
-At `v0.3.0` the workspace has 75 packages: 58 plugin crates, 12 suite crates, four shared
-crates and `xtask`. The counts will change; the dependency boundaries are the stable part.
+The workspace has 76 packages: 58 plugin crates, 12 suite crates, five shared crates and
+`xtask`. The counts will change; the dependency boundaries are the stable part.
 
 ## System shape
 
@@ -49,11 +49,14 @@ suite crates are available to every plugin through the workspace dependencies in
 | `crates/craft_gui` | Suite and plugin identity (`Suite`, `PluginId`), presets and factory validation, undo and A/B history, standard controls, knobs, meters, spectrum, theme helpers and window sizing and memory. | `craft_dsp` |
 | `crates/craft_mod` | Drag-and-drop modulation: sources, targets, patches, engine, presets and editor. Used by plugins that opt into modulation, such as Kiln and Refrain. | `craft_gui` |
 | `crates/craft_tune` | Pitch, tuning, timing and harmony models: note and scale utilities, pitch tracking and correction, vibrato, key and tempo detection, segment and graph models, choir, room and doubler. | `craft_dsp` |
+| `crates/craft_host` | Offline measurement host used by every plugin's standalone binary under the `standalone` feature: layout, parameter, signal, capture and report entry points for `measure`, `analyze` and `params`. | `nice-plug`, `craft_dsp` |
 
 `craft_dsp` is the base of the shared stack. Keeping it independent of nice-plug and egui lets
 tests and offline tools exercise DSP directly. `craft_gui` is the shared editor foundation;
 suite-specific painting and interaction belong in the suite kit, not here. `craft_mod` and
 `craft_tune` are domain engines that a plugin includes only when its design needs them.
+`craft_host` is a development tool rather than a processing dependency: it is optional and only
+built for the standalone, and drives the same `Plugin` implementation the host wrappers use.
 
 ## Suite crates
 
@@ -85,8 +88,8 @@ library is loaded by the host wrappers, and the binary is the debug standalone.
 | `src/params.rs` | Parameter definitions, stable IDs, ranges, defaults, units and persisted fields. |
 | `src/factory.rs` | `PLUGIN`, the `FACTORY` preset list, `NOT_IN_PRESETS`, and normally a test that validates every factory preset against the parameters. |
 | `src/editor.rs` or `src/editor/` | The egui editor (`NiceEguiApp`), drawing and interaction, built from `craft_gui` and the suite kit. |
-| `src/main.rs` | Entry point for the `standalone` feature; useful for GUI and DSP checking without a DAW. |
-| `Cargo.toml` | Inherits workspace version, edition, licence and repository. Declares the `standalone` feature and the plugin's dependencies. |
+| `src/main.rs` | Entry point for the `standalone` feature, calling `craft_host::run`; the default path is the GUI standalone, the subcommands are offline measurement. |
+| `Cargo.toml` | Inherits workspace version, edition, licence and repository. Declares the `standalone` feature (including the optional `craft_host`) and the plugin's dependencies. |
 
 Some plugins add modules for their own engine, analysis, matching or specialised editor
 panels. Reusable pieces should be promoted to a suite or shared crate, not copied between

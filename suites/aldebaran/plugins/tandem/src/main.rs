@@ -1,6 +1,5 @@
-use nice_plug::prelude::*;
 use tandem::Tandem;
 
-fn main() {
-    nice_export_standalone::<Tandem>();
+fn main() -> std::process::ExitCode {
+    craft_host::run::<Tandem>()
 }

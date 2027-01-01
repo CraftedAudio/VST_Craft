@@ -1,6 +1,5 @@
-use nice_plug::prelude::*;
 use f_vox::FVox;
 
-fn main() {
-    nice_export_standalone::<FVox>();
+fn main() -> std::process::ExitCode {
+    craft_host::run::<FVox>()
 }

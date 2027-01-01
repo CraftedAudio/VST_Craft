@@ -1,6 +1,5 @@
 use canopy::Canopy;
-use nice_plug::prelude::*;
 
-fn main() {
-    nice_export_standalone::<Canopy>();
+fn main() -> std::process::ExitCode {
+    craft_host::run::<Canopy>()
 }
