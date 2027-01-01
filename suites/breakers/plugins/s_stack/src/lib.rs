@@ -9,6 +9,8 @@
 //! exists (elsewhere the input passes through). Everything else happens on the engine thread
 //! ([`engine`]) and in the editor.
 
+#![forbid(unsafe_code)]
+
 mod capture;
 #[cfg(debug_assertions)]
 mod demo;
@@ -22,6 +24,7 @@ mod settings;
 
 use capture::Rendered;
 use craft_gui::suite::PluginId;
+use craft_rt::Owned;
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditorState;
 use params::SStackParams;
@@ -42,9 +45,8 @@ pub struct SStack {
     editor_state: Arc<EguiEditorState>,
     sample_rate: f32,
     offline: bool,
-    /// The render being played, and the version it was picked up at.
+    /// The render being played. The handoff owns the queue side; this owns the current one.
     current: Option<Arc<Rendered>>,
-    version: u64,
     /// The packet being filled for the engine.
     packet: Packet,
     /// Smoothed output gain, and the crossfade between the input (0) and the render (1).
@@ -72,7 +74,6 @@ impl Default for SStack {
             sample_rate: 48_000.0,
             offline: false,
             current: None,
-            version: 0,
             packet: Packet { pos: 0, len: 0, data: [0.0; PACKET] },
             gain: 1.0,
             mix: 0.0,
@@ -107,20 +108,9 @@ impl SStack {
 
     /// Takes the newest render if there is one. The old one goes back to the engine to be freed.
     fn pick_up_render(&mut self) {
-        let v = self.slot.render_version.load(Ordering::Acquire);
-        if v == self.version {
-            return;
-        }
-        let Ok(guard) = self.slot.rendered.try_lock() else { return };
-        let new = guard.clone();
-        drop(guard);
-        self.version = v;
-        if let Some(old) = std::mem::replace(&mut self.current, new) {
-            if let Err(rtrb::PushError::Full(old)) = self.ends.trash.push(old) {
-                // Nowhere to put it: keep it until there is (never free on this thread)
-                std::mem::forget(old);
-            }
-        }
+        let mut current = self.current.take().map(|render| Some(Owned::new(render)));
+        self.ends.render.install_latest(&mut current);
+        self.current = current.and_then(|state| state.map(Owned::into_inner));
     }
 }
 

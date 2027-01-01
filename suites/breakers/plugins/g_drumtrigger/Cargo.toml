@@ -27,6 +27,7 @@ egui = { workspace = true }
 craft_dsp = { workspace = true }
 craft_gui = { workspace = true }
 craft_tune = { workspace = true }
+craft_rt = { workspace = true }
 breakers_kit = { workspace = true }
 breakers_dsp = { workspace = true }
 atomic_float = { workspace = true }

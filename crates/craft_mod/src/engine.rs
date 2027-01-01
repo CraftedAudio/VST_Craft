@@ -11,6 +11,7 @@
 
 use crate::patch::*;
 use atomic_float::AtomicF32;
+use craft_rt::{latest, LatestReceiver, LatestSender};
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Mutex;
 
@@ -402,6 +403,7 @@ fn db(x: f32) -> f32 {
 
 pub struct ModEngine {
     c: Box<Compiled>,
+    inbox: Option<LatestReceiver<Compiled>>,
     st: Box<[State; MAX_SOURCES]>,
     field_off: Box<[[f32; FIELDS]; MAX_SOURCES]>,
     field_next: Box<[[f32; FIELDS]; MAX_SOURCES]>,
@@ -423,6 +425,7 @@ impl ModEngine {
     pub fn new() -> Self {
         Self {
             c: Box::default(),
+            inbox: None,
             st: Box::new([State::default(); MAX_SOURCES]),
             field_off: Box::new([[0.0; FIELDS]; MAX_SOURCES]),
             field_next: Box::new([[0.0; FIELDS]; MAX_SOURCES]),
@@ -433,6 +436,12 @@ impl ModEngine {
             rng: 0x2545_f491,
             publish_count: 0,
         }
+    }
+
+    /// Take this engine's receive end from a shared patch handle. Call on the control or
+    /// plugin-construction thread, before `sync` starts running on audio.
+    pub fn attach(&mut self, shared: &ModShared) {
+        self.inbox = shared.take_receiver();
     }
 
     /// Whether any slot is connected (when not, every offset is zero).
@@ -468,14 +477,12 @@ impl ModEngine {
     }
 
     /// Picks up the patch the editor published last, if it changed (never blocks).
-    pub fn sync(&mut self, shared: &ModShared) {
-        if shared.version.load(Ordering::Acquire) == self.c.version {
-            return;
-        }
-        if let Ok(p) = shared.pending.try_lock() {
-            let c: Compiled = **p;
-            drop(p);
-            self.adopt(&c);
+    pub fn sync(&mut self) {
+        let Some(inbox) = self.inbox.as_mut() else { return };
+        if let Some(c) = inbox.take_latest() {
+            if c.version != self.c.version {
+                self.adopt(&c);
+            }
         }
     }
 
@@ -849,24 +856,37 @@ impl Live {
 
 /// The hand-over point between editor and audio thread.
 pub struct ModShared {
-    pending: Mutex<Box<Compiled>>,
+    outbox: Mutex<LatestSender<Compiled>>,
+    inbox: Mutex<Option<LatestReceiver<Compiled>>>,
     version: AtomicU64,
     pub live: Live,
 }
 
 impl Default for ModShared {
     fn default() -> Self {
-        Self { pending: Mutex::new(Box::default()), version: AtomicU64::new(0), live: Live::default() }
+        let (outbox, inbox) = latest(8);
+        Self {
+            outbox: Mutex::new(outbox),
+            inbox: Mutex::new(Some(inbox)),
+            version: AtomicU64::new(0),
+            live: Live::default(),
+        }
     }
 }
 
 impl ModShared {
+    /// Move the receive end into a [`ModEngine`]. Until this happens the audio engine
+    /// ignores this shared handle; after it does, the audio callback never locks it.
+    pub fn take_receiver(&self) -> Option<LatestReceiver<Compiled>> {
+        self.inbox.lock().ok().and_then(|mut inbox| inbox.take())
+    }
+
     /// Compiles `patch` and hands it to the audio thread.
     pub fn publish(&self, patch: &Patch, targets: &[TargetDef]) {
         let mut c = compile(patch, targets);
-        if let Ok(mut p) = self.pending.lock() {
+        if let Ok(mut outbox) = self.outbox.lock() {
             c.version = self.version.load(Ordering::Relaxed) + 1;
-            **p = c;
+            outbox.publish(c);
             self.version.store(c.version, Ordering::Release);
         }
     }
@@ -995,5 +1015,21 @@ mod tests {
         e.adopt(&compile(&p, TARGETS));
         assert_eq!(e.st[1].phase, phase);
         assert_eq!(e.st[1].id, x);
+    }
+
+    #[test]
+    fn published_patches_arrive_through_the_mailbox() {
+        let shared = ModShared::default();
+        let mut e = ModEngine::new();
+        e.attach(&shared);
+        let mut p = Patch::default();
+        p.add_source(SourceKind::Xlfo(Xlfo::default())).unwrap();
+        shared.publish(&p, TARGETS);
+        e.sync();
+        assert_eq!(e.c.n_sources, 1);
+        shared.publish(&Patch::default(), TARGETS);
+        e.sync();
+        assert_eq!(e.c.n_sources, 0);
+        assert_eq!(e.c.version, 2);
     }
 }

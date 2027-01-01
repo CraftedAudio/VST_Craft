@@ -12,11 +12,14 @@
 //! delayed by `P` more (`L = D + W + P`) while the detector keeps its wait `D`. A hit is then
 //! known `P` samples before the output reaches it, which is when its pre-hit starts.
 
+#![forbid(unsafe_code)]
+
 use crate::library::Instrument;
 use crate::model::{AudioSettings, CloseHits, PRE_LAYERS, PRE_MAX_MS, PRE_OFFSET_MS, SLOTS};
 use crate::prehit::PreSample;
 use crate::session::{feed, AudioEnds, CaptureEvent, Member, COL, FLAG_BLIND, FLAG_HIT, FLAG_MIDI};
 use breakers_dsp::trigger::{dynamics_db, velocity_curve, Detector, Gate, LATENCY_MS, MEASURE_MS};
+use craft_rt::Owned;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
@@ -153,7 +156,6 @@ pub struct Engine {
     voices: [Voice; VOICES],
     pre_voices: [PreVoice; PRE_VOICES],
     pre: [Option<Arc<PreSample>>; PRE_LAYERS],
-    pre_rev: u64,
     /// When the last hit's samples start (for pre-hits that would reach back over it).
     last_hit: Option<u64>,
     instruments: [Option<Arc<Instrument>>; SLOTS],
@@ -161,10 +163,6 @@ pub struct Engine {
     audition: Option<Arc<Instrument>>,
     rr: [[u16; 32]; SLOTS + 1],
     settings: AudioSettings,
-    rev: u64,
-    inst_rev: u64,
-    audition_rev: u64,
-    members_rev: u64,
     bleed: [usize; crate::model::MAX_BLEED],
     n_bleed: usize,
     bypass_mix: f32,
@@ -204,17 +202,12 @@ impl Engine {
             voices: [Voice::default(); VOICES],
             pre_voices: [PreVoice::default(); PRE_VOICES],
             pre: Default::default(),
-            pre_rev: u64::MAX,
             last_hit: None,
             instruments: Default::default(),
             art: [0; SLOTS],
             audition: None,
             rr: [[0; 32]; SLOTS + 1],
             settings,
-            rev: 0,
-            inst_rev: u64::MAX,
-            audition_rev: 0,
-            members_rev: u64::MAX,
             bleed: [0; crate::model::MAX_BLEED],
             n_bleed: 0,
             bypass_mix: 0.0,
@@ -312,120 +305,74 @@ impl Engine {
         self.member.wait.store(self.wait as u32, Ordering::Relaxed);
     }
 
-    /// Picks up changed settings, instruments and session members (never blocks).
+    /// Picks up control state and owned resources from the audio-side ends of the
+    /// handoffs. Nothing here locks or clones an owned resource; replaced values go back
+    /// to the loader through the resource ports.
     fn poll(&mut self) {
-        let member = self.member.clone();
-        let reg = crate::session::registry();
-        let rev = member.rev.load(Ordering::Acquire);
-        let members_rev = reg.members_rev.load(Ordering::Acquire);
-        if rev != self.rev || members_rev != self.members_rev {
-            let fresh = member.state.try_read().ok().map(|st| AudioSettings::from(&st));
-            if let Some(fresh) = fresh {
-                self.settings = fresh;
-                self.rev = rev;
-                self.apply_settings(false);
-                self.members_rev = u64::MAX;
-            }
+        if let Some(config) = self.ends.settings.take_latest() {
+            self.settings = config.settings;
+            self.bleed = config.bleed_feeds;
+            self.n_bleed = config.bleed_count.min(crate::model::MAX_BLEED);
+            self.apply_settings(false);
         }
-        if members_rev != self.members_rev {
-            let members = reg.members.try_read();
-            if let Ok(members) = members {
-                self.n_bleed = 0;
-                for u in &self.settings.bleed[..self.settings.bleed_count] {
-                    if let Some(m) = members.iter().find(|m| m.uid.load(Ordering::Relaxed) == *u) {
-                        if m.feed != self.member.feed {
-                            self.bleed[self.n_bleed] = m.feed;
-                            self.n_bleed += 1;
-                        }
-                    }
-                }
-                self.members_rev = members_rev;
-            }
-        }
-        let inst_rev = member.inst_rev.load(Ordering::Acquire);
-        if inst_rev != self.inst_rev {
-            let loaded = member.loaded.try_lock();
-            if let Ok(loaded) = loaded {
-                for i in 0..SLOTS {
-                    let same = match (&self.instruments[i], &loaded[i]) {
-                        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-                        (None, None) => true,
-                        _ => false,
-                    };
-                    let art = member.art[i].load(Ordering::Acquire);
-                    if !same {
-                        // Voices of the old instrument stop (their samples go away)
-                        for v in self.voices.iter_mut().filter(|v| v.active && v.slot as usize == i) {
-                            v.active = false;
-                        }
-                        let old = std::mem::replace(&mut self.instruments[i], loaded[i].clone());
-                        self.discard(old);
-                    } else if art != self.art[i] {
+
+        for i in 0..SLOTS {
+            let before = self.instruments[i].as_ref().map(|inst| Arc::as_ptr(inst));
+            let mut current = self.instruments[i].take().map(|inst| Some(Owned::new(inst)));
+            let changed = self.ends.instruments[i].install_latest(&mut current);
+            self.instruments[i] = current.and_then(|state| state.map(Owned::into_inner));
+            if changed {
+                let after = self.instruments[i].as_ref().map(|inst| Arc::as_ptr(inst));
+                let art = self.member.art[i].load(Ordering::Acquire);
+                if before == after && after.is_some() {
+                    if art != self.art[i] {
                         for v in self.voices.iter_mut().filter(|v| v.active && v.slot as usize == i) {
                             v.fade = 1.0;
                         }
                     }
-                    self.art[i] = art;
-                }
-                drop(loaded);
-                self.inst_rev = inst_rev;
-            }
-        }
-        let pre_rev = member.pre_rev.load(Ordering::Acquire);
-        if pre_rev != self.pre_rev {
-            let loaded = member.pre_loaded.try_lock();
-            if let Ok(loaded) = loaded {
-                for k in 0..PRE_LAYERS {
-                    let same = match (&self.pre[k], &loaded[k]) {
-                        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-                        (None, None) => true,
-                        _ => false,
-                    };
-                    if !same {
-                        for v in self.pre_voices.iter_mut().filter(|v| v.active && v.layer as usize == k) {
-                            v.active = false;
-                        }
-                        let old = std::mem::replace(&mut self.pre[k], loaded[k].clone());
-                        if let Some(old) = old {
-                            if let Err(rtrb::PushError::Full(old)) = self.ends.pre_trash.push(old) {
-                                std::mem::forget(old);
-                            }
-                        }
+                } else {
+                    // Voices of the old instrument stop: their samples may go away.
+                    for v in self.voices.iter_mut().filter(|v| v.active && v.slot as usize == i) {
+                        v.active = false;
                     }
                 }
-                drop(loaded);
-                self.pre_rev = pre_rev;
-                self.apply_settings(false);
+                self.art[i] = art;
             }
         }
-        let arev = member.audition_rev.load(Ordering::Acquire);
-        if arev != self.audition_rev {
-            let new = member.audition.try_lock().ok().map(|a| a.clone());
-            if let Some(new) = new {
-                for v in self.voices.iter_mut().filter(|v| v.active && v.slot == AUDITION) {
-                    v.active = false;
-                }
-                let old = std::mem::replace(&mut self.audition, new);
-                self.discard(old);
-                self.audition_rev = arev;
-                if self.audition.is_some() {
-                    self.schedule(Event { at: self.n, velocity: 0.85, kind: Kind::Audition, ..Default::default() });
+
+        for k in 0..PRE_LAYERS {
+            let before = self.pre[k].as_ref().map(|sample| Arc::as_ptr(sample));
+            let mut current = self.pre[k].take().map(|sample| Some(Owned::new(sample)));
+            let changed = self.ends.pre[k].install_latest(&mut current);
+            self.pre[k] = current.and_then(|state| state.map(Owned::into_inner));
+            if changed {
+                let after = self.pre[k].as_ref().map(|sample| Arc::as_ptr(sample));
+                if before != after {
+                    for v in self.pre_voices.iter_mut().filter(|v| v.active && v.layer as usize == k) {
+                        v.active = false;
+                    }
+                    self.apply_settings(false);
                 }
             }
         }
-        let pad = f32::from_bits(member.pad.swap(0, Ordering::AcqRel));
+
+        let mut audition = self.audition.take().map(|inst| Some(Owned::new(inst)));
+        if self.ends.audition.install_latest(&mut audition) {
+            self.audition = audition.and_then(|state| state.map(Owned::into_inner));
+            for v in self.voices.iter_mut().filter(|v| v.active && v.slot == AUDITION) {
+                v.active = false;
+            }
+            if self.audition.is_some() {
+                self.schedule(Event { at: self.n, velocity: 0.85, kind: Kind::Audition, ..Default::default() });
+            }
+        } else {
+            self.audition = audition.and_then(|state| state.map(Owned::into_inner));
+        }
+
+        let pad = f32::from_bits(self.member.pad.swap(0, Ordering::AcqRel));
         if pad > 0.0 && !self.settings.listen_only {
             // Late enough for the pre-hit to lead into it
             self.schedule_hit(self.n + self.pre_ahead as u64, pad, Kind::Pad);
-        }
-    }
-
-    /// Gives an instrument back to be freed off the audio thread.
-    fn discard(&mut self, inst: Option<Arc<Instrument>>) {
-        if let Some(inst) = inst {
-            if let Err(rtrb::PushError::Full(inst)) = self.ends.trash.push(inst) {
-                std::mem::forget(inst);
-            }
         }
     }
 
@@ -553,16 +500,6 @@ impl Engine {
     fn trigger(&mut self, velocity: f32, audition: bool) {
         let slots: &[usize] = if audition { &[SLOTS] } else { &[0, 1, 2, 3, 4, 5, 6, 7] };
         for &slot in slots {
-            let (inst, art) = if slot == SLOTS {
-                (self.audition.clone(), 0)
-            } else {
-                (self.instruments[slot].clone(), self.art[slot])
-            };
-            let Some(inst) = inst else { continue };
-            let Some(a) = inst.articulations.get(art.min(inst.articulations.len().saturating_sub(1))) else { continue };
-            if a.layers.is_empty() {
-                continue;
-            }
             let s = if slot == SLOTS { crate::model::SlotAudio { audible: true, gain: 0.5, left: 1.0, right: 1.0, sustain_s: 10.0, release_s: 10.0, dynamics: 100.0, velocity: 50.0, range_hi: 127.0, ..Default::default() } } else { self.settings.slots[slot] };
             if !s.audible {
                 continue;
@@ -572,14 +509,34 @@ impl Engine {
             if v127 < s.range_lo - 0.5 || v127 > s.range_hi + 0.5 {
                 continue;
             }
-            let layer = ((v * a.layers.len() as f32) as usize).min(a.layers.len() - 1);
-            let l = &a.layers[layer];
+            let art = if slot == SLOTS { 0 } else { self.art[slot] };
+            let (layer, n_takes, loudness_db) = {
+                let inst = if slot == SLOTS { self.audition.as_ref() } else { self.instruments[slot].as_ref() };
+                let Some(inst) = inst else { continue };
+                let Some(a) = inst.articulations.get(art.min(inst.articulations.len().saturating_sub(1))) else { continue };
+                if a.layers.is_empty() {
+                    continue;
+                }
+                let layer = ((v * a.layers.len() as f32) as usize).min(a.layers.len() - 1);
+                let l = &a.layers[layer];
+                (layer, l.takes.len(), l.loudness_db)
+            };
+            if n_takes == 0 {
+                continue;
+            }
             let rr = &mut self.rr[slot][layer.min(31)];
-            let take = (*rr as usize) % l.takes.len();
+            let take = (*rr as usize) % n_takes;
             *rr = rr.wrapping_add(1);
-            let sample = &l.takes[take];
-            let level = breakers_dsp::trigger::gain(dynamics_db(v, s.dynamics) - l.loudness_db) * s.gain * if s.phase { -1.0 } else { 1.0 };
-            let step = sample.rate as f64 / self.sr as f64 * 2f64.powf(s.tune as f64 / 12.0);
+            let sample_rate = {
+                let inst = if slot == SLOTS { self.audition.as_ref() } else { self.instruments[slot].as_ref() };
+                let Some(inst) = inst else { continue };
+                let Some(a) = inst.articulations.get(art.min(inst.articulations.len().saturating_sub(1))) else { continue };
+                let Some(l) = a.layers.get(layer) else { continue };
+                let Some(sample) = l.takes.get(take) else { continue };
+                sample.rate
+            };
+            let level = breakers_dsp::trigger::gain(dynamics_db(v, s.dynamics) - loudness_db) * s.gain * if s.phase { -1.0 } else { 1.0 };
+            let step = sample_rate as f64 / self.sr as f64 * 2f64.powf(s.tune as f64 / 12.0);
             // Too many voices on this slot: the oldest fades out
             let mut count = 0;
             let mut oldest: Option<usize> = None;
@@ -704,10 +661,9 @@ impl Engine {
         self.poll();
         let channels = io.len().min(2);
         let s = self.settings;
-        let m = self.member.clone();
-        m.block.fetch_max(len as u32, Ordering::Relaxed);
-        m.playing.store(block.playing, Ordering::Relaxed);
-        m.sidechain_connected.store(!side.is_empty(), Ordering::Relaxed);
+        self.member.block.fetch_max(len as u32, Ordering::Relaxed);
+        self.member.playing.store(block.playing, Ordering::Relaxed);
+        self.member.sidechain_connected.store(!side.is_empty(), Ordering::Relaxed);
         let pos = if block.playing { block.pos.filter(|p| *p >= 0) } else { None };
         let mask = self.mask;
         let (l_lat, wait) = (self.latency as u64, self.wait as u64);
@@ -915,11 +871,11 @@ impl Engine {
             feed(self.member.feed).write(p, &self.scratch[..n_share]);
         }
         if late {
-            m.late_reference.store(true, Ordering::Relaxed);
+            self.member.late_reference.store(true, Ordering::Relaxed);
         }
-        m.in_peak.fetch_max(in_peak, Ordering::Relaxed);
-        m.sup_peak.fetch_max(sup_peak, Ordering::Relaxed);
-        m.out_peak.fetch_max(out_peak, Ordering::Relaxed);
+        self.member.in_peak.fetch_max(in_peak, Ordering::Relaxed);
+        self.member.sup_peak.fetch_max(sup_peak, Ordering::Relaxed);
+        self.member.out_peak.fetch_max(out_peak, Ordering::Relaxed);
     }
 }
 

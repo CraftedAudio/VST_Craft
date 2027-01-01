@@ -9,6 +9,7 @@ pub mod params;
 
 use atomic_float::AtomicF32;
 use audiocrew_dsp::drag::{Engine, Transport};
+use craft_rt::{latest, LatestReceiver, LatestSender};
 use nice_plug::prelude::*;
 use nice_plug_egui::{EguiEditorState, RepaintNotifier};
 use params::DragParams;
@@ -27,8 +28,9 @@ pub struct Shared {
     /// Power as applied (after quantizing).
     pub power: AtomicBool,
     pub playing: AtomicBool,
-    /// Peak levels across the loop: input, output.
-    pub levels: Mutex<[[f32; BINS]; 2]>,
+    /// Peak levels across the loop: input, output. Audio publishes the latest bins; the
+    /// editor drains them.
+    pub levels: Mutex<LatestReceiver<[[f32; BINS]; 2]>>,
     pub repaint: RepaintNotifier,
 }
 
@@ -39,6 +41,7 @@ pub struct DragTime {
     engine: Engine,
     sr: f32,
     levels: [[f32; BINS]; 2],
+    levels_tx: LatestSender<[[f32; BINS]; 2]>,
     bin: usize,
     repaint_counter: usize,
     /// Debug builds only: a drum loop at 120 BPM with the transport running
@@ -55,6 +58,7 @@ impl Default for DragTime {
         if cfg!(debug_assertions) {
             debug_startup(&params);
         }
+        let (levels_tx, levels_rx) = latest(32);
         Self {
             params,
             shared: Arc::new(Shared {
@@ -62,13 +66,14 @@ impl Default for DragTime {
                 amount: AtomicF32::new(1.0),
                 power: AtomicBool::new(true),
                 playing: AtomicBool::new(false),
-                levels: Mutex::new([[0.0; BINS]; 2]),
+                levels: Mutex::new(levels_rx),
                 repaint: RepaintNotifier::new(),
             }),
             editor_state: editor::default_state(),
             engine: Engine::new(48000.0),
             sr: 48000.0,
             levels: [[0.0; BINS]; 2],
+            levels_tx,
             bin: 0,
             repaint_counter: 0,
             test_signal: cfg!(debug_assertions) && std::env::var_os("FP_TEST_SIGNAL").is_some(),
@@ -168,9 +173,7 @@ impl Plugin for DragTime {
             sh.amount.store(self.engine.amount, Ordering::Relaxed);
             sh.power.store(self.engine.power, Ordering::Relaxed);
             sh.playing.store(self.engine.is_playing, Ordering::Relaxed);
-            if let Ok(mut l) = sh.levels.try_lock() {
-                *l = self.levels;
-            }
+            self.levels_tx.publish(self.levels);
             self.repaint_counter += n;
             if self.repaint_counter as f32 > self.sr / 30.0 {
                 self.repaint_counter = 0;

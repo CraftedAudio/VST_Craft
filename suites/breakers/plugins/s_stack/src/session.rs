@@ -10,6 +10,7 @@ use crate::capture::{Peaks, Rendered, Take};
 use crate::model::{Globals, Role, TrackState, MAX_TRACKS};
 use crate::settings::Settings;
 use atomic_float::AtomicF32;
+use craft_rt::{handoff, HandoffReceiver, HandoffSender, Owned};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, RwLock};
 use std::time::Instant;
@@ -64,11 +65,9 @@ pub struct Slot {
     pub globals: Arc<RwLock<Globals>>,
     pub take: RwLock<Take>,
     pub feed: Mutex<rtrb::Consumer<Packet>>,
-    /// Renders the audio thread is done with, to be freed here rather than on the audio thread.
-    pub trash: Mutex<rtrb::Consumer<Arc<Rendered>>>,
-    pub rendered: Mutex<Option<Arc<Rendered>>>,
-    /// Bumped with every new render, so the audio thread knows to pick it up.
-    pub render_version: AtomicU64,
+    /// The engine's end of the handoff that sends renders to the audio thread and takes
+    /// finished ones back for disposal.
+    render_tx: Mutex<HandoffSender<Option<Owned<Arc<Rendered>>>>>,
     pub control: AudioControl,
     /// The captured take and the aligned output, for drawing.
     pub take_peaks: RwLock<Option<Arc<Peaks>>>,
@@ -80,6 +79,22 @@ pub struct Slot {
     pub joined: AtomicBool,
     /// Which instance this is (for the editor's "this track" highlight).
     pub instance: u64,
+}
+
+impl Slot {
+    /// Offer a finished render to the audio thread. `None` clears the render it is playing.
+    /// The replaced render comes back through the same handoff to be dropped by the engine.
+    pub fn publish_render(&self, rendered: Option<Arc<Rendered>>) {
+        lock(&self.render_tx).publish(rendered.map(Owned::new));
+    }
+
+    /// Retry a full render queue and free the renders the audio thread returned.
+    pub fn flush_render(&self) {
+        let mut tx = lock(&self.render_tx);
+        tx.flush();
+        tx.drain_returned();
+        tx.flush();
+    }
 }
 
 /// The session's state as a whole.
@@ -194,7 +209,7 @@ pub fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// The audio thread's ends of a slot's queues.
 pub struct AudioEnds {
     pub feed: rtrb::Producer<Packet>,
-    pub trash: rtrb::Producer<Arc<Rendered>>,
+    pub render: HandoffReceiver<Option<Owned<Arc<Rendered>>>>,
 }
 
 impl Registry {
@@ -202,16 +217,14 @@ impl Registry {
     /// (its editor says so) until another track leaves.
     pub fn join(self: &Arc<Self>, state: Arc<RwLock<TrackState>>, globals: Arc<RwLock<Globals>>, instance: u64) -> (Arc<Slot>, AudioEnds) {
         let (feed_p, feed_c) = rtrb::RingBuffer::new(FEED_PACKETS);
-        let (trash_p, trash_c) = rtrb::RingBuffer::new(64);
+        let (render_tx, render_rx) = handoff(2, 4);
         *write(&globals) = read(&self.globals).clone();
         let slot = Arc::new(Slot {
             state,
             globals,
             take: RwLock::new(Take::new(self.sample_rate.load(Ordering::Relaxed))),
             feed: Mutex::new(feed_c),
-            trash: Mutex::new(trash_c),
-            rendered: Mutex::new(None),
-            render_version: AtomicU64::new(0),
+            render_tx: Mutex::new(render_tx),
             control: AudioControl { gain: AtomicF32::new(1.0), render: AtomicBool::new(false), capture: AtomicBool::new(true), stereo: AtomicU8::new(0) },
             take_peaks: RwLock::new(None),
             out_peaks: RwLock::new(None),
@@ -247,7 +260,7 @@ impl Registry {
             self.start_engine();
         }
         self.touch();
-        (slot, AudioEnds { feed: feed_p, trash: trash_p })
+        (slot, AudioEnds { feed: feed_p, render: render_rx })
     }
 
     /// Removes an instance's track. The last one out stops the engine (the library may be

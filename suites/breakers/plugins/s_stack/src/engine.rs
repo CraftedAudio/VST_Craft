@@ -119,11 +119,8 @@ impl Engine {
 
     /// Moves queued audio into the take.
     fn drain(&mut self, slot: &Arc<Slot>, now: Instant) {
-        // Renders the audio thread let go of are freed here
-        {
-            let mut trash = lock(&slot.trash);
-            while trash.pop().is_ok() {}
-        }
+        // Renders the audio thread let go of are freed here; retry a full handoff first.
+        slot.flush_render();
         self.packets.clear();
         {
             let mut feed = lock(&slot.feed);
@@ -341,8 +338,7 @@ impl Engine {
                     info.render_key = 0;
                     info.map = None;
                     drop(info);
-                    *lock(&slot.rendered) = None;
-                    slot.render_version.fetch_add(1, Ordering::Release);
+                    slot.publish_render(None);
                     *write(&slot.out_peaks) = None;
                 }
                 continue;
@@ -591,8 +587,7 @@ fn render_task(reg: &Registry, task: &Task, caches: &Caches, cancel: &AtomicBool
     // Hand it over
     let covered = read(&task.slot.take).coverage().to_vec();
     let peaks = Arc::new(Peaks::new(&data, from));
-    *lock(&task.slot.rendered) = Some(Arc::new(Rendered { start: from, data, covered }));
-    task.slot.render_version.fetch_add(1, Ordering::Release);
+    task.slot.publish_render(Some(Arc::new(Rendered { start: from, data, covered })));
     *write(&task.slot.out_peaks) = Some(peaks);
     let mut info = lock(&task.slot.info);
     info.render_key = task.key;
@@ -750,10 +745,15 @@ mod tests {
 
         // Wait for the render
         let t0 = Instant::now();
-        while dbl.render_version.load(Ordering::Acquire) == 0 && t0.elapsed() < Duration::from_secs(60) {
+        let mut current = None;
+        while t0.elapsed() < Duration::from_secs(60) {
+            dbl_ends.render.install_latest(&mut current);
+            if current.is_some() {
+                break;
+            }
             std::thread::sleep(Duration::from_millis(20));
         }
-        let rendered = lock(&dbl.rendered).clone().expect("a render");
+        let rendered = current.flatten().map(craft_rt::Owned::into_inner).expect("a render");
         // The double's notes now start where the lead's do
         let onset = |x: &dyn Fn(usize) -> f32, from: usize| (from..from + 9600).find(|&i| x(i).abs() > 0.02).unwrap_or(0);
         for start in [0.3f32, 0.9, 1.6, 2.2] {
@@ -768,6 +768,11 @@ mod tests {
             std::thread::sleep(Duration::from_millis(50));
         }
         assert!(capture_path(&read(&dbl.state).capture_id).unwrap().exists());
+        // The render is published before the engine finishes the job that produced it.
+        let t2 = Instant::now();
+        while *lock(&reg.status) != Status::InSync && t2.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
         assert_eq!(*lock(&reg.status), Status::InSync);
         reg.leave(&lead);
         reg.leave(&dbl);

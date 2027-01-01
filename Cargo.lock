@@ -379,6 +379,7 @@ dependencies = [
  "breakers_kit",
  "craft_dsp",
  "craft_gui",
+ "craft_rt",
  "egui",
  "nice-plug",
  "nice-plug-egui",
@@ -1143,10 +1144,18 @@ version = "0.3.0"
 dependencies = [
  "atomic_float",
  "craft_gui",
+ "craft_rt",
  "egui",
  "nice-plug",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "craft_rt"
+version = "0.3.0"
+dependencies = [
+ "rtrb",
 ]
 
 [[package]]
@@ -1370,6 +1379,7 @@ dependencies = [
  "audiocrew_kit",
  "craft_dsp",
  "craft_gui",
+ "craft_rt",
  "egui",
  "nice-plug",
  "nice-plug-egui",
@@ -1794,6 +1804,7 @@ dependencies = [
  "claxon",
  "craft_dsp",
  "craft_gui",
+ "craft_rt",
  "craft_tune",
  "egui",
  "hound",
@@ -3298,6 +3309,7 @@ dependencies = [
  "audiocrew_kit",
  "craft_dsp",
  "craft_gui",
+ "craft_rt",
  "egui",
  "nice-plug",
  "nice-plug-egui",
@@ -3694,6 +3706,7 @@ dependencies = [
  "breakers_kit",
  "craft_dsp",
  "craft_gui",
+ "craft_rt",
  "egui",
  "hound",
  "nice-plug",

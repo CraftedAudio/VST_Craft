@@ -9,6 +9,7 @@ mod log;
 mod params;
 
 use breakers_dsp::loudness::{Meter, Readings, Weighting};
+use craft_rt::{latest, LatestReceiver, LatestSender};
 use log::{CsvLog, Entry, OFFLINE_ROWS};
 use nice_plug::prelude::*;
 use nice_plug_egui::{EguiEditorState, RepaintNotifier};
@@ -56,7 +57,8 @@ impl History {
 
 /// State shared between the audio thread, the editor and the log writer.
 pub struct Shared {
-    pub readings: Mutex<Readings>,
+    /// Latest meter readings, for the editor. Audio publishes; the editor drains.
+    pub readings: Mutex<LatestReceiver<Readings>>,
     pub history: History,
     /// Channels in the track's layout.
     pub layout: AtomicUsize,
@@ -95,6 +97,7 @@ pub struct BLUFS {
     shared: Arc<Shared>,
     editor_state: Arc<EguiEditorState>,
     meter: Meter,
+    readings_tx: LatestSender<Readings>,
     layout: usize,
     sample_rate: f32,
     /// The off-line log: the first four hours measured by this instance.
@@ -111,6 +114,7 @@ impl Default for BLUFS {
     fn default() -> Self {
         let params = Arc::new(BLUFSParams::default());
         craft_gui::presets::load_default_at_startup(params.as_ref(), factory::PLUGIN, factory::NOT_IN_PRESETS);
+        let (readings_tx, readings_rx) = latest(32);
         // Debug builds only: start with the settings hidden (the large history), for screenshots
         if cfg!(debug_assertions) && std::env::var_os("FP_HISTORY").is_some() {
             if let Ok(mut v) = params.view.write() {
@@ -120,7 +124,7 @@ impl Default for BLUFS {
         Self {
             params,
             shared: Arc::new(Shared {
-                readings: Mutex::new(Readings::default()),
+                readings: Mutex::new(readings_rx),
                 history: History::new(),
                 layout: AtomicUsize::new(2),
                 measuring: AtomicBool::new(false),
@@ -136,6 +140,7 @@ impl Default for BLUFS {
             }),
             editor_state: editor::default_state(),
             meter: Meter::new(48_000.0, 2),
+            readings_tx,
             layout: 2,
             sample_rate: 48_000.0,
             offline: Vec::with_capacity(OFFLINE_ROWS),
@@ -284,9 +289,7 @@ impl Plugin for BLUFS {
         }
 
         if updated {
-            if let Ok(mut r) = s.readings.try_lock() {
-                *r = *self.meter.readings();
-            }
+            self.readings_tx.publish(*self.meter.readings());
         }
         if self.editor_state.is_open() {
             self.repaint_counter += num_samples;
